@@ -4,8 +4,12 @@ import { Observable, of } from 'rxjs';
 import { map } from 'rxjs/operators';
 import {
   IBillInvoice,
+  IBillPaymentReceipt,
+  IBillLumpSumAllocationResult,
   CreateBillInvoiceDto,
   UpdateBillInvoiceDto,
+  RecordPaymentDto,
+  PaymentStatus,
   ApiResponse,
 } from '@rice-mill-project/shared-types';
 import { AuthService } from './auth.service';
@@ -29,6 +33,7 @@ export class BillInvoicesService {
     customerId?: string;
     startDate?: string;
     endDate?: string;
+    paymentStatus?: PaymentStatus;
   }): Observable<IBillInvoice[]> {
     let httpParams = new HttpParams();
     if (params?.search && params.search.trim()) {
@@ -43,32 +48,121 @@ export class BillInvoicesService {
     if (params?.endDate && params.endDate.trim()) {
       httpParams = httpParams.set('endDate', params.endDate.trim());
     }
+    if (params?.paymentStatus) {
+      httpParams = httpParams.set('paymentStatus', params.paymentStatus);
+    }
 
     return this.http
       .get<ApiResponse<IBillInvoice[]>>(this.apiUrl, { params: httpParams })
-      .pipe(map((res) => res.data || []));
+      .pipe(map((res) => (res.data || []).map((b) => this.normalizeBill(b))));
   }
 
   getBillById(id: string): Observable<IBillInvoice> {
     return this.http
       .get<ApiResponse<IBillInvoice>>(`${this.apiUrl}/${id}`)
-      .pipe(map((res) => res.data!));
+      .pipe(map((res) => this.normalizeBill(res.data!)));
   }
 
   createBill(dto: CreateBillInvoiceDto): Observable<IBillInvoice> {
     return this.http
       .post<ApiResponse<IBillInvoice>>(this.apiUrl, dto)
-      .pipe(map((res) => res.data!));
+      .pipe(map((res) => this.normalizeBill(res.data!)));
   }
 
   updateBill(id: string, dto: UpdateBillInvoiceDto): Observable<IBillInvoice> {
     return this.http
       .put<ApiResponse<IBillInvoice>>(`${this.apiUrl}/${id}`, dto)
-      .pipe(map((res) => res.data!));
+      .pipe(map((res) => this.normalizeBill(res.data!)));
   }
 
   deleteBill(id: string): Observable<{ success: boolean; message: string }> {
     return this.http.delete<{ success: boolean; message: string }>(`${this.apiUrl}/${id}`);
+  }
+
+  recordPayment(
+    billId: string,
+    dto: RecordPaymentDto,
+  ): Observable<{ bill: IBillInvoice; receipt: IBillPaymentReceipt }> {
+    return this.http
+      .post<ApiResponse<{ bill: IBillInvoice; receipt: IBillPaymentReceipt }>>(
+        `${this.apiUrl}/${billId}/payments`,
+        dto,
+      )
+      .pipe(
+        map((res) => ({
+          bill: this.normalizeBill(res.data!.bill),
+          receipt: this.normalizeReceipt(res.data!.receipt),
+        })),
+      );
+  }
+
+  allocateCustomerPayment(
+    customerId: string,
+    dto: RecordPaymentDto,
+  ): Observable<IBillLumpSumAllocationResult> {
+    return this.http
+      .post<ApiResponse<IBillLumpSumAllocationResult>>(
+        `${this.apiUrl}/customer/${customerId}/allocate-payment`,
+        dto,
+      )
+      .pipe(
+        map((res) => ({
+          ...res.data!,
+          receipt: this.normalizeReceipt(res.data!.receipt),
+        })),
+      );
+  }
+
+  getBillPayments(billId: string): Observable<IBillPaymentReceipt[]> {
+    return this.http
+      .get<ApiResponse<IBillPaymentReceipt[]>>(`${this.apiUrl}/${billId}/payments`)
+      .pipe(map((res) => (res.data || []).map((r) => this.normalizeReceipt(r))));
+  }
+
+  getAllBillPayments(customerId?: string): Observable<IBillPaymentReceipt[]> {
+    let httpParams = new HttpParams();
+    if (customerId && customerId.trim()) {
+      httpParams = httpParams.set('customerId', customerId.trim());
+    }
+    return this.http
+      .get<ApiResponse<IBillPaymentReceipt[]>>(`${this.apiUrl}/payments`, {
+        params: httpParams,
+      })
+      .pipe(map((res) => (res.data || []).map((r) => this.normalizeReceipt(r))));
+  }
+
+  private normalizeBill(bill: any): IBillInvoice {
+    const totalAmount = Number((bill.totalAmount || 0).toFixed(2));
+    const paidAmount = Number((bill.paidAmount || 0).toFixed(2));
+    const settlementDiscount = Number((bill.settlementDiscount || 0).toFixed(2));
+    const balanceAmount =
+      bill.balanceAmount !== undefined && bill.balanceAmount !== null
+        ? Number(bill.balanceAmount)
+        : Math.max(0, Number((totalAmount - (paidAmount + settlementDiscount)).toFixed(2)));
+    const paymentStatus =
+      bill.paymentStatus ||
+      (paidAmount + settlementDiscount > 0 && balanceAmount === 0
+        ? PaymentStatus.PAID
+        : paidAmount + settlementDiscount > 0
+        ? PaymentStatus.PARTIAL
+        : PaymentStatus.UNPAID);
+
+    return {
+      ...bill,
+      id: bill.id || bill._id,
+      totalAmount,
+      paidAmount,
+      settlementDiscount,
+      balanceAmount,
+      paymentStatus,
+    };
+  }
+
+  private normalizeReceipt(receipt: any): IBillPaymentReceipt {
+    return {
+      ...receipt,
+      id: receipt.id || receipt._id,
+    };
   }
 
   getBillDownloadUrl(id: string): string {

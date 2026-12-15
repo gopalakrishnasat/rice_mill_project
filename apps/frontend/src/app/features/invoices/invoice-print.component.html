@@ -119,7 +119,7 @@
         <tr *ngFor="let item of invoice()?.items">
           <td class="col-desc"><strong>{{ item.description }}</strong></td>
           <td class="col-hsn">{{ item.hsnCode }}</td>
-          <td class="col-uom">{{ item.uom || (item.unit === 'Kg' ? '—' : '') }}</td>
+          <td class="col-uom">{{ item.uom || (item.unit === 'Kg' || item.unit === 'g' ? '—' : '') }}</td>
           <td class="col-qty">{{ item.qty }} {{ item.unit }}</td>
           <td class="col-rate">{{ item.rate | number:'1.2-2' }}</td>
           <td class="col-amt font-bold">{{ item.amount | number:'1.2-2' }}</td>

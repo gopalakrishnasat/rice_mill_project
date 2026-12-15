@@ -78,6 +78,7 @@ test.describe('02: Dashboard & Navigation Layout', () => {
     const pageText = await page.innerText('.dashboard-wrapper');
     expect(pageText).toMatch(/gross mill turnover/i);
     expect(pageText).toMatch(/amount collected/i);
+    expect(pageText).toMatch(/total discount/i);
     expect(pageText).toMatch(/outstanding receivables/i);
     expect(pageText).toMatch(/mill dispatch volume/i);
   });

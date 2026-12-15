@@ -237,7 +237,9 @@
       <div class="bank-statement-summary-bar">
         <div class="summary-stat-cell">
           <span class="stat-title">Opening Balance b/f</span>
-          <strong class="stat-amount">₹{{ openingBalance() | number:'1.2-2' }}</strong>
+          <strong class="stat-amount">
+            ₹{{ (openingBalance() < 0 ? -openingBalance() : openingBalance()) | number:'1.2-2' }}{{ openingBalance() < 0 ? ' Cr' : (openingBalance() > 0 ? ' Dr' : '') }}
+          </strong>
           <span class="stat-note">As of {{ startDate() | date:'dd MMM yyyy' }}</span>
         </div>
 
@@ -256,7 +258,7 @@
         <div class="summary-stat-cell closing-cell">
           <span class="stat-title">Closing Net Balance (=)</span>
           <strong class="stat-amount" [class.receivable]="statementData().closingBalance > 0" [class.advance]="statementData().closingBalance < 0">
-            ₹{{ statementData().closingBalance | number:'1.2-2' }}
+            ₹{{ (statementData().closingBalance < 0 ? -statementData().closingBalance : statementData().closingBalance) | number:'1.2-2' }}
           </strong>
           <span class="stat-note">
             {{ statementData().closingBalance > 0 ? 'Dr (Receivable from Buyer)' : (statementData().closingBalance < 0 ? 'Cr (Advance Paid)' : 'Nil Balance') }}
@@ -291,7 +293,7 @@
               <td class="col-num">—</td>
               <td class="col-num">—</td>
               <td class="col-num balance-val">
-                <strong>₹{{ openingBalance() | number:'1.2-2' }}</strong>
+                <strong>₹{{ (openingBalance() < 0 ? -openingBalance() : openingBalance()) | number:'1.2-2' }}</strong>
                 <span class="balance-tag">{{ openingBalance() >= 0 ? 'Dr' : 'Cr' }}</span>
               </td>
             </tr>
@@ -317,7 +319,7 @@
                 {{ item.credit > 0 ? ('₹' + (item.credit | number:'1.2-2')) : '—' }}
               </td>
               <td class="col-num balance-val">
-                <strong>₹{{ item.statementRunningBalance | number:'1.2-2' }}</strong>
+                <strong>₹{{ (item.statementRunningBalance < 0 ? -item.statementRunningBalance : item.statementRunningBalance) | number:'1.2-2' }}</strong>
                 <span class="balance-tag">{{ item.statementRunningBalance >= 0 ? 'Dr' : 'Cr' }}</span>
               </td>
             </tr>
@@ -343,7 +345,7 @@
                 <strong>₹{{ statementData().totalCredit | number:'1.2-2' }}</strong>
               </td>
               <td class="col-num balance-total">
-                <strong>₹{{ statementData().closingBalance | number:'1.2-2' }}</strong>
+                <strong>₹{{ (statementData().closingBalance < 0 ? -statementData().closingBalance : statementData().closingBalance) | number:'1.2-2' }}</strong>
                 <span class="balance-tag">{{ statementData().closingBalance >= 0 ? 'Dr' : 'Cr' }}</span>
               </td>
             </tr>

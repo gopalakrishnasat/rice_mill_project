@@ -46,7 +46,13 @@ export class UpdateCustomerDto {
 
   @IsNumber()
   @IsOptional()
+  @Type(() => Number)
   creditLimit?: number;
+
+  @IsNumber()
+  @IsOptional()
+  @Type(() => Number)
+  openingBalance?: number;
 
   @IsBoolean()
   @IsOptional()

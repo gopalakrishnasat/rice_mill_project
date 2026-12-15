@@ -3,31 +3,31 @@
     <div class="modal-header">
       <div class="modal-title-group">
         <h3>Record Payment Receipt</h3>
-        <p>Invoice: <strong>{{ invoice.invoiceNumber }}</strong></p>
+        <p>{{ isBillMode ? 'Bill Invoice' : 'Invoice' }}: <strong>{{ activeDoc?.docNumber }}</strong></p>
       </div>
       <button type="button" class="modal-close-btn" (click)="close()" title="Close popup">✕</button>
     </div>
 
     <!-- Invoice Financial Summary Card -->
-    <div class="invoice-amount-summary">
+    <div class="invoice-amount-summary" *ngIf="activeDoc as doc">
       <div class="summary-item">
-        <span class="summary-label">Invoice Total</span>
-        <span class="summary-val total">₹{{ (invoice.totalAmount || 0) | number:'1.2-2' }}</span>
+        <span class="summary-label">{{ isBillMode ? 'Bill Total' : 'Invoice Total' }}</span>
+        <span class="summary-val total">₹{{ doc.totalAmount | number:'1.2-2' }}</span>
       </div>
       <div class="summary-divider"></div>
       <div class="summary-item">
         <span class="summary-label">Paid So Far</span>
-        <span class="summary-val paid">₹{{ (invoice.paidAmount || 0) | number:'1.2-2' }}</span>
+        <span class="summary-val paid">₹{{ doc.paidAmount | number:'1.2-2' }}</span>
       </div>
-      <div class="summary-divider" *ngIf="(invoice.settlementDiscount || 0) > 0"></div>
-      <div class="summary-item" *ngIf="(invoice.settlementDiscount || 0) > 0">
+      <div class="summary-divider" *ngIf="doc.settlementDiscount > 0"></div>
+      <div class="summary-item" *ngIf="doc.settlementDiscount > 0">
         <span class="summary-label">Prior Discount</span>
-        <span class="summary-val text-amber">₹{{ (invoice.settlementDiscount || 0) | number:'1.2-2' }}</span>
+        <span class="summary-val text-amber">₹{{ doc.settlementDiscount | number:'1.2-2' }}</span>
       </div>
       <div class="summary-divider"></div>
       <div class="summary-item">
         <span class="summary-label">Pending Due</span>
-        <span class="summary-val pending">₹{{ (invoice.balanceAmount || 0) | number:'1.2-2' }}</span>
+        <span class="summary-val pending">₹{{ doc.balanceAmount | number:'1.2-2' }}</span>
       </div>
     </div>
 

@@ -31,6 +31,7 @@ import {
   UserRole,
   getStateCodeFromName,
   getStateNameFromCode,
+  toSignedOpeningBalance,
 } from '@rice-mill-project/shared-types';
 import { RecordPaymentModalComponent } from '../../shared/components/record-payment-modal/record-payment-modal.component';
 
@@ -166,7 +167,20 @@ export class CustomerDetailComponent implements OnInit {
     });
 
     const totalAllocated = Number((totalPayment - remaining).toFixed(2));
-    const advanceCredit = Number(remaining.toFixed(2));
+    const totalPendingBillsDue = bills.reduce(
+      (sum, b) => sum + (b.balanceAmount || 0),
+      0,
+    );
+    const openingReceivableDue = Math.max(
+      0,
+      Number(((this.currentBalance() || 0) - totalPendingBillsDue).toFixed(2)),
+    );
+    const openingBalanceSettled = Number(
+      Math.min(openingReceivableDue, remaining).toFixed(2),
+    );
+    const advanceCredit = Number(
+      Math.max(0, remaining - openingBalanceSettled).toFixed(2),
+    );
     const totalSettled = Number((totalAllocated + totalDiscountsGiven).toFixed(2));
 
     const coveredItems = items.filter(
@@ -180,6 +194,7 @@ export class CustomerDetailComponent implements OnInit {
       totalDiscountsGiven,
       totalAllocated,
       totalSettled,
+      openingBalanceSettled,
       advanceCredit,
       fullyPaidCount: items.filter((x) => x.newStatus === 'PAID').length,
       partiallyPaidCount: items.filter((x) => x.newStatus === 'PARTIAL').length,
@@ -227,34 +242,21 @@ export class CustomerDetailComponent implements OnInit {
     return this.invalidDiscountInfo().errorBillIds.has(billId);
   }
 
-  // Computed Financial Analytics - Strictly calculated for THIS specific customer
-  readonly totalBilled = computed(() => {
-    const invs = this.invoices();
-    if (invs.length > 0) {
-      return invs.reduce((sum, inv) => sum + (inv.totalAmount || 0), 0);
-    }
-    return this.customer()?.totalBilled ?? 0;
-  });
+  // Computed Financial Analytics - Authoritative buyer ledger totals
+  readonly totalBilled = computed(() => this.customer()?.totalBilled ?? 0);
 
-  readonly totalPaid = computed(() => {
-    const invs = this.invoices();
-    if (invs.length > 0) {
-      return invs.reduce((sum, inv) => sum + (inv.paidAmount || 0), 0);
-    }
-    return this.customer()?.totalPaid ?? 0;
-  });
+  readonly totalPaid = computed(() => this.customer()?.totalPaid ?? 0);
 
-  readonly currentBalance = computed(() => {
-    const invs = this.invoices();
-    if (invs.length > 0) {
-      const pendingFromInvoices = invs.reduce(
-        (sum, inv) => sum + (inv.balanceAmount || 0),
-        0
-      );
-      return pendingFromInvoices + (this.customer()?.openingBalance || 0);
-    }
-    return this.customer()?.currentBalance ?? 0;
-  });
+  readonly totalDiscount = computed(() =>
+    Number(
+      this.invoices()
+        .filter((inv) => inv.status !== InvoiceStatus.CANCELLED)
+        .reduce((sum, inv) => sum + (inv.settlementDiscount || 0), 0)
+        .toFixed(2),
+    ),
+  );
+
+  readonly currentBalance = computed(() => this.customer()?.currentBalance ?? 0);
 
   readonly paidInvoicesCount = computed(
     () => this.invoices().filter((i) => i.paymentStatus === 'PAID').length
@@ -505,6 +507,8 @@ export class CustomerDetailComponent implements OnInit {
       state: ['', [Validators.required]],
       stateCode: ['', [Validators.required]],
       pincode: ['', [Validators.required, Validators.pattern(/^\d{6}$/)]],
+      openingBalanceAmount: [0, [Validators.min(0)]],
+      openingBalanceType: ['DR'],
       notes: [''],
     });
 
@@ -609,6 +613,8 @@ export class CustomerDetailComponent implements OnInit {
       state: cust.billingAddress.state,
       stateCode: cust.billingAddress.stateCode,
       pincode: cust.billingAddress.pincode,
+      openingBalanceAmount: Math.abs(cust.openingBalance || 0),
+      openingBalanceType: (cust.openingBalance || 0) < 0 ? 'CR' : 'DR',
       notes: cust.notes || '',
     });
 
@@ -646,6 +652,7 @@ export class CustomerDetailComponent implements OnInit {
         stateCode: val.stateCode,
         pincode: val.pincode,
       },
+      openingBalance: toSignedOpeningBalance(val.openingBalanceAmount, val.openingBalanceType),
       notes: val.notes || undefined,
     };
 
@@ -655,6 +662,7 @@ export class CustomerDetailComponent implements OnInit {
         this.isSubmittingEdit.set(false);
         this.customer.set(updated);
         this.closeEditModal();
+        this.loadCustomerAllData(this.customerId());
         this.showAlert('success', `Buyer "${updated.companyName}" profile updated successfully!`);
       },
       error: (err) => {
@@ -774,7 +782,7 @@ export class CustomerDetailComponent implements OnInit {
     this.selectedInvoiceForPayment.set(null);
   }
 
-  onSingleInvoicePaymentRecorded(_event: { invoice: IInvoice; amount: number }): void {
+  onSingleInvoicePaymentRecorded(_event: { invoice?: IInvoice; amount: number }): void {
     this.closePaymentModal();
     this.loadCustomerAllData(this.customerId());
   }

@@ -20,6 +20,9 @@ import {
   CreateProductDto,
   UpdateProductDto,
   UserRole,
+  WeightUnit,
+  ProductUnit,
+  getProductDisplayWeight,
 } from '@rice-mill-project/shared-types';
 import { ProductsService } from '../../core/services/products.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -119,7 +122,12 @@ export class ProductsComponent implements OnInit {
         const nameMatch = (p.name || '').toLowerCase().includes(term);
         const codeMatch = (p.productCode || '').toLowerCase().includes(term);
         const hsnMatch = (p.hsnCode || '').toLowerCase().includes(term);
-        const weightMatch = `${p.bagWeightKg}kg`.toLowerCase().includes(term);
+        const displayWeight = getProductDisplayWeight(p);
+        const weightUnit = p.bagWeightUnit === 'g' ? 'g' : 'kg';
+        const weightMatch =
+          p.unit === 'BAG'
+            ? `${displayWeight}${weightUnit} ${displayWeight} ${weightUnit === 'g' ? 'grams' : 'kg'}`.toLowerCase().includes(term)
+            : (p.unit === 'G' ? 'loose per g grams' : 'loose per kg').includes(term);
         if (!nameMatch && !codeMatch && !hsnMatch && !weightMatch) return false;
       }
 
@@ -157,10 +165,36 @@ export class ProductsComponent implements OnInit {
       hsnCode: ['1006', [Validators.required]],
       unit: ['BAG', [Validators.required]],
       bagWeightKg: [25, [Validators.required, Validators.min(0.1)]],
+      bagWeightUnit: ['kg'],
       defaultRate: [0, [Validators.required, Validators.min(0)]],
       taxRatePercent: [5, [Validators.required, Validators.min(0)]],
       isActive: [true],
     });
+  }
+
+  isLooseUnit(): boolean {
+    const unit = this.productForm.get('unit')?.value;
+    return unit === 'KG' || unit === 'G';
+  }
+
+  getDisplayWeight(product: IProduct): number {
+    return getProductDisplayWeight(product);
+  }
+
+  getWeightUnitLabel(product: IProduct): WeightUnit {
+    return product.bagWeightUnit === 'g' ? 'g' : 'kg';
+  }
+
+  getUnitBadgeLabel(unit?: string): string {
+    if (unit === 'KG') return 'Kg';
+    if (unit === 'G') return 'g';
+    return 'Bag';
+  }
+
+  getRateUnitLabel(unit?: string): string {
+    if (unit === 'KG') return 'kg';
+    if (unit === 'G') return 'g';
+    return 'bag';
   }
 
   openCreateModal(): void {
@@ -177,10 +211,14 @@ export class ProductsComponent implements OnInit {
       hsnCode: '1006',
       unit: 'BAG',
       bagWeightKg: 25,
+      bagWeightUnit: 'kg',
       defaultRate: 0,
       taxRatePercent: 5,
       isActive: true,
     });
+    this.productForm.get('bagWeightUnit')?.enable({ emitEvent: false });
+    this.productForm.get('bagWeightKg')?.setValidators([Validators.required, Validators.min(0.1)]);
+    this.productForm.get('bagWeightKg')?.updateValueAndValidity({ emitEvent: false });
     this.isModalOpen.set(true);
   }
 
@@ -191,17 +229,38 @@ export class ProductsComponent implements OnInit {
     }
     this.editingProductId.set(product.id);
     this.modalError.set(null);
+    const unit = (product.unit || 'BAG') as ProductUnit;
+    const weightUnit: WeightUnit =
+      unit === 'G' ? 'g' : unit === 'KG' ? 'kg' : product.bagWeightUnit === 'g' ? 'g' : 'kg';
+    const displayWeight =
+      unit === 'BAG'
+        ? getProductDisplayWeight({
+            bagWeightKg: product.bagWeightKg ?? 25,
+            bagWeightValue: product.bagWeightValue,
+            bagWeightUnit: weightUnit,
+          })
+        : 1;
+
     this.productForm.patchValue({
       productCode: product.productCode,
       name: product.name,
       category: product.category,
       hsnCode: product.hsnCode,
-      unit: product.unit || 'BAG',
-      bagWeightKg: product.bagWeightKg ?? 25,
+      unit,
+      bagWeightKg: displayWeight,
+      bagWeightUnit: weightUnit,
       defaultRate: product.defaultRate ?? 0,
       taxRatePercent: product.taxRatePercent ?? 5,
       isActive: product.isActive ?? true,
     });
+    if (unit === 'BAG') {
+      this.productForm.get('bagWeightUnit')?.enable({ emitEvent: false });
+      this.productForm.get('bagWeightKg')?.setValidators([Validators.required, Validators.min(0.1)]);
+    } else {
+      this.productForm.get('bagWeightUnit')?.disable({ emitEvent: false });
+      this.productForm.get('bagWeightKg')?.clearValidators();
+    }
+    this.productForm.get('bagWeightKg')?.updateValueAndValidity({ emitEvent: false });
     this.isModalOpen.set(true);
   }
 
@@ -225,15 +284,20 @@ export class ProductsComponent implements OnInit {
   }
 
   onUnitChange(): void {
-    const unit = this.productForm.get('unit')?.value;
+    const unit = this.productForm.get('unit')?.value as ProductUnit;
     const bagWeightCtrl = this.productForm.get('bagWeightKg');
-    if (unit === 'KG') {
+    const bagWeightUnitCtrl = this.productForm.get('bagWeightUnit');
+
+    if (unit === 'KG' || unit === 'G') {
       bagWeightCtrl?.clearValidators();
       bagWeightCtrl?.setValue(1);
+      bagWeightUnitCtrl?.setValue(unit === 'G' ? 'g' : 'kg');
+      bagWeightUnitCtrl?.disable({ emitEvent: false });
     } else {
+      bagWeightUnitCtrl?.enable({ emitEvent: false });
       bagWeightCtrl?.setValidators([Validators.required, Validators.min(0.1)]);
       if (!bagWeightCtrl?.value || bagWeightCtrl.value === 1) {
-        bagWeightCtrl?.setValue(25);
+        bagWeightCtrl?.setValue(bagWeightUnitCtrl?.value === 'g' ? 500 : 25);
       }
     }
     bagWeightCtrl?.updateValueAndValidity();
@@ -254,14 +318,28 @@ export class ProductsComponent implements OnInit {
     this.isSubmitting.set(true);
     this.modalError.set(null);
     const formVal = this.productForm.getRawValue();
+    const unit = formVal.unit as ProductUnit;
+    const weightUnit: WeightUnit =
+      unit === 'G' ? 'g' : unit === 'KG' ? 'kg' : formVal.bagWeightUnit === 'g' ? 'g' : 'kg';
+    const enteredWeight = Number(formVal.bagWeightKg);
+    const normalizedKg =
+      unit === 'KG'
+        ? 1
+        : unit === 'G'
+        ? 0.001
+        : weightUnit === 'g'
+        ? Number((enteredWeight / 1000).toFixed(6))
+        : enteredWeight;
 
     const payload: CreateProductDto = {
       productCode: (formVal.productCode || this.nextProductCode())?.trim().toUpperCase(),
       name: formVal.name?.trim(),
       category: formVal.category,
       hsnCode: formVal.hsnCode?.trim(),
-      unit: formVal.unit,
-      bagWeightKg: formVal.unit === 'KG' ? 1 : Number(formVal.bagWeightKg),
+      unit,
+      bagWeightKg: normalizedKg,
+      bagWeightValue: unit === 'BAG' ? enteredWeight : 1,
+      bagWeightUnit: weightUnit,
       defaultRate: Number(formVal.defaultRate),
       taxRatePercent: Number(formVal.taxRatePercent),
     };

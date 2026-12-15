@@ -13,6 +13,9 @@ import { CompanyDetailsComponent } from './features/company/company-details.comp
 import { BillInvoiceListComponent } from './features/bill-invoices/bill-invoice-list.component';
 import { BillInvoiceCreateComponent } from './features/bill-invoices/bill-invoice-create.component';
 import { BillInvoicePrintComponent } from './features/bill-invoices/bill-invoice-print.component';
+import { BillCustomersComponent } from './features/bill-customers/bill-customers.component';
+import { BillCustomerDetailComponent } from './features/bill-customers/bill-customer-detail.component';
+import { BillCustomerStatementPrintComponent } from './features/bill-customers/bill-customer-statement-print.component';
 import { authGuard } from './core/guards/auth.guard';
 import { guestGuard } from './core/guards/guest.guard';
 import { superAdminGuard } from './core/guards/super-admin.guard';
@@ -96,6 +99,21 @@ export const appRoutes: Route[] = [
   {
     path: 'bill-invoices/:id/print',
     component: BillInvoicePrintComponent,
+    canActivate: [authGuard],
+  },
+  {
+    path: 'bill-customers',
+    component: BillCustomersComponent,
+    canActivate: [authGuard],
+  },
+  {
+    path: 'bill-customers/:id/statement',
+    component: BillCustomerStatementPrintComponent,
+    canActivate: [authGuard],
+  },
+  {
+    path: 'bill-customers/:id',
+    component: BillCustomerDetailComponent,
     canActivate: [authGuard],
   },
   {

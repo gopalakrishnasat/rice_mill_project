@@ -12,7 +12,7 @@ import { CommonModule } from '@angular/common';
 import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { BillInvoicesService } from '../../core/services/bill-invoices.service';
-import { CustomersService } from '../../core/services/customers.service';
+import { BillCustomersService } from '../../core/services/bill-customers.service';
 import { ProductsService } from '../../core/services/products.service';
 import { SnackbarService } from '../../core/services/snackbar.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -24,6 +24,7 @@ import {
   CreateBillInvoiceDto,
   UpdateBillInvoiceDto,
   UserRole,
+  formatProductBagUom,
 } from '@rice-mill-project/shared-types';
 
 export interface FormItemRow {
@@ -45,7 +46,7 @@ export class BillInvoiceCreateComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly billInvoicesService = inject(BillInvoicesService);
-  private readonly customersService = inject(CustomersService);
+  private readonly billCustomersService = inject(BillCustomersService);
   private readonly productsService = inject(ProductsService);
   private readonly authService = inject(AuthService);
   private readonly snackbar = inject(SnackbarService);
@@ -62,6 +63,7 @@ export class BillInvoiceCreateComponent implements OnInit {
 
   readonly isEditMode = signal<boolean>(false);
   readonly editingId = signal<string | null>(null);
+  private preselectedCustomerId: string | null = null;
   readonly isLoading = signal<boolean>(false);
   readonly isSaving = signal<boolean>(false);
 
@@ -161,6 +163,7 @@ export class BillInvoiceCreateComponent implements OnInit {
     const dd = String(today.getDate()).padStart(2, '0');
     this.billDate = `${yyyy}-${mm}-${dd}`;
 
+    this.preselectedCustomerId = this.route.snapshot.queryParamMap.get('customerId');
     this.loadCustomers();
     this.loadProducts();
 
@@ -177,9 +180,19 @@ export class BillInvoiceCreateComponent implements OnInit {
   }
 
   loadCustomers(): void {
-    this.customersService.getCustomers({ isActive: true }).subscribe({
-      next: (data) => this.customers.set(data),
-      error: (err) => console.error('Failed to load customers:', err),
+    this.billCustomersService.getCustomers({ isActive: true }).subscribe({
+      next: (data) => {
+        this.customers.set(data);
+        if (!this.isEditMode() && this.preselectedCustomerId && !this.selectedCustomerId()) {
+          const match = data.find(
+            (c) => (c.id || (c as any)._id) === this.preselectedCustomerId,
+          );
+          if (match) {
+            this.selectCustomer(match);
+          }
+        }
+      },
+      error: (err) => console.error('Failed to load bill customers:', err),
     });
   }
 
@@ -207,6 +220,14 @@ export class BillInvoiceCreateComponent implements OnInit {
     this.isLoading.set(true);
     this.billInvoicesService.getBillById(id).subscribe({
       next: (bill) => {
+        if (bill.paymentStatus === 'PAID') {
+          this.isLoading.set(false);
+          this.snackbar.error(
+            `Bill invoice ${bill.billNumber} is FULLY PAID and cannot be edited because payments are already settled.`,
+          );
+          setTimeout(() => this.router.navigate(['/bill-invoices']), 1500);
+          return;
+        }
         this.selectedCustomerId.set(bill.customerId || '');
         this.billNumber.set(bill.billNumber || '');
         if (bill.date) {
@@ -295,13 +316,35 @@ export class BillInvoiceCreateComponent implements OnInit {
 
   selectProductForItem(index: number, product: IProduct): void {
     const item = this.items[index];
-    item.description = product.name;
-    item.unit = product.unit === 'BAG' ? 'Bag' : (product.unit === 'KG' ? 'Kg' : product.unit || 'Bag');
+    if (product.unit === 'KG') {
+      item.description = product.name;
+      item.unit = 'Kg';
+    } else if (product.unit === 'G') {
+      item.description = product.name;
+      item.unit = 'g';
+    } else {
+      const weightLabel = formatProductBagUom(product);
+      const hasWeightAlready = /\d+(?:\.\d+)?\s*(?:kg|g)\b/i.test(product.name);
+      item.description = hasWeightAlready ? product.name : `${product.name} (${weightLabel})`;
+      item.unit = 'Bag';
+    }
     if (product.defaultRate) {
       item.rate = product.defaultRate;
     }
     this.recalculateItem(index);
     this.activeProductPickerIndex.set(null);
+  }
+
+  getProductPickerUnitLabel(product: IProduct): string {
+    if (product.unit === 'KG') return 'Kg';
+    if (product.unit === 'G') return 'g';
+    return 'Bag';
+  }
+
+  getProductPickerWeightBadge(product: IProduct): string {
+    if (product.unit === 'KG') return 'Loose (kg)';
+    if (product.unit === 'G') return 'Loose (g)';
+    return formatProductBagUom(product);
   }
 
   addItemRow(): void {

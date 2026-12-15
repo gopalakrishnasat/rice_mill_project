@@ -179,10 +179,14 @@
 /* Analytics Metrics Grid */
 .metrics-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 0.75rem;
 
-  @media (max-width: 1024px) {
+  @media (max-width: 1180px) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  @media (max-width: 768px) {
     grid-template-columns: repeat(2, 1fr);
   }
 
@@ -244,6 +248,14 @@
     .metric-val { color: #0369a1; }
   }
 
+  &.card-discount {
+    border-color: #fde68a;
+    background: linear-gradient(145deg, #ffffff 0%, #fffbeb 100%);
+    &::before { background: #d97706; }
+    .metric-icon-box { background: #fef3c7; color: #b45309; }
+    .metric-val { color: #b45309; }
+  }
+
   &.card-due {
     border-color: #fecdd3;
     background: linear-gradient(145deg, #ffffff 0%, #fff1f2 100%);
@@ -297,6 +309,7 @@
 
   &.text-green { color: #047857; }
   &.text-blue { color: #0369a1; }
+  &.text-amber { color: #b45309; }
   &.text-red { color: #be123c; }
 }
 

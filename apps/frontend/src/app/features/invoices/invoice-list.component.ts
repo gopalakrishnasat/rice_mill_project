@@ -31,6 +31,7 @@ import { SnackbarService } from '../../core/services/snackbar.service';
 import {
   IInvoice,
   ICustomer,
+  InvoiceStatus,
   PaymentMode,
   RecordPaymentDto,
   UserRole,
@@ -204,6 +205,14 @@ export class InvoiceListComponent implements OnInit, OnDestroy {
   );
   readonly totalPaid = computed(() =>
     this.filteredInvoices().reduce((sum, inv) => sum + (inv.paidAmount || 0), 0),
+  );
+  readonly totalDiscount = computed(() =>
+    Number(
+      this.filteredInvoices()
+        .filter((inv) => inv.status !== InvoiceStatus.CANCELLED)
+        .reduce((sum, inv) => sum + (inv.settlementDiscount || 0), 0)
+        .toFixed(2),
+    ),
   );
   readonly totalPendingReceivables = computed(() =>
     this.filteredInvoices().reduce((sum, inv) => sum + (inv.balanceAmount || 0), 0),
@@ -534,7 +543,7 @@ export class InvoiceListComponent implements OnInit, OnDestroy {
     this.selectedInvoiceForPayment.set(null);
   }
 
-  onPaymentRecorded(_event: { invoice: IInvoice; amount: number }): void {
+  onPaymentRecorded(_event: { invoice?: IInvoice; amount: number }): void {
     this.selectedInvoiceForPayment.set(null);
     this.loadInvoices();
   }

@@ -29,7 +29,7 @@ test.describe('08: Multi-Viewport Responsive & Visual Audit', () => {
 
       // Check metric cards are properly displayed
       const metricCards = page.locator('.metric-card');
-      expect(await metricCards.count()).toBe(4);
+      expect(await metricCards.count()).toBe(5);
     });
   }
 
@@ -40,7 +40,7 @@ test.describe('08: Multi-Viewport Responsive & Visual Audit', () => {
 
     // Branding header
     await expect(page.locator('h1.system-title')).toContainText('Rice Mill Management System');
-    await expect(page.locator('.mill-name')).toContainText('SRI MAHALAKSHMI RICE MILLS');
+    await expect(page.locator('.mill-name')).toContainText('SHREE LAXMINARAYANA RICE MILL');
 
     // Input fields styling
     const emailInput = page.locator('#email');
@@ -82,7 +82,7 @@ test.describe('08: Multi-Viewport Responsive & Visual Audit', () => {
     // Check first GST invoice print
     await page.goto('/invoices');
     await page.waitForSelector('table.data-table tbody tr');
-    const printBtn = page.locator('button.btn-print[title="Print Bill"]').first();
+    const printBtn = page.locator('button.btn-print[title="View / Print Bill"]').first();
     await printBtn.click();
     await page.waitForURL('**/print');
 

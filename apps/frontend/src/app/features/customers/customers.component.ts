@@ -15,15 +15,19 @@ import {
   FormsModule,
 } from '@angular/forms';
 import { CustomersService } from '../../core/services/customers.service';
+import { InvoicesService } from '../../core/services/invoices.service';
 import { AuthService } from '../../core/services/auth.service';
 import { SnackbarService } from '../../core/services/snackbar.service';
 import { CompanyService } from '../../core/services/company.service';
 import {
   ICustomer,
+  IInvoice,
   CreateCustomerDto,
+  InvoiceStatus,
   UserRole,
   getStateCodeFromName,
   getStateNameFromCode,
+  toSignedOpeningBalance,
 } from '@rice-mill-project/shared-types';
 
 @Component({
@@ -36,6 +40,7 @@ import {
 export class CustomersComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly customersService = inject(CustomersService);
+  private readonly invoicesService = inject(InvoicesService);
   private readonly authService = inject(AuthService);
   private readonly snackbarService = inject(SnackbarService);
   private readonly companyService = inject(CompanyService);
@@ -50,6 +55,7 @@ export class CustomersComponent implements OnInit {
 
   // Signals
   readonly customers = signal<ICustomer[]>([]);
+  readonly invoices = signal<IInvoice[]>([]);
   readonly isLoading = signal<boolean>(false);
   readonly isSubmitting = signal<boolean>(false);
   readonly searchTerm = signal<string>('');
@@ -72,6 +78,21 @@ export class CustomersComponent implements OnInit {
   );
   readonly totalBilledSum = computed(() =>
     this.customers().reduce((sum, c) => sum + (c.totalBilled || 0), 0),
+  );
+  readonly totalCollectedSum = computed(() =>
+    Number(
+      this.customers()
+        .reduce((sum, c) => sum + (c.totalPaid || 0), 0)
+        .toFixed(2),
+    ),
+  );
+  readonly totalDiscountSum = computed(() =>
+    Number(
+      this.invoices()
+        .filter((inv) => inv.status !== InvoiceStatus.CANCELLED)
+        .reduce((sum, inv) => sum + (inv.settlementDiscount || 0), 0)
+        .toFixed(2),
+    ),
   );
   readonly totalCustomersCount = computed(() => this.customers().length);
   readonly customersWithBalanceCount = computed(
@@ -124,8 +145,8 @@ export class CustomersComponent implements OnInit {
       state: ['', [Validators.required]],
       stateCode: ['', [Validators.required]],
       pincode: ['', [Validators.required, Validators.pattern(/^\d{6}$/)]],
-      // openingBalance: [0, [Validators.min(0)]],
-      // creditLimit: [0, [Validators.min(0)]],
+      openingBalanceAmount: [0, [Validators.min(0)]],
+      openingBalanceType: ['DR'],
       notes: [''],
     });
 
@@ -170,6 +191,11 @@ export class CustomersComponent implements OnInit {
         this.showAlert('error', err.error?.message || 'Failed to load customers.');
       },
     });
+
+    this.invoicesService.getInvoices().subscribe({
+      next: (invList) => this.invoices.set(invList || []),
+      error: () => this.invoices.set([]),
+    });
   }
 
   openCreateModal(): void {
@@ -188,8 +214,8 @@ export class CustomersComponent implements OnInit {
     this.createCustomerForm.reset({
       state: defaultState,
       stateCode: defaultCode,
-      // openingBalance: 0,
-      // creditLimit: 0,
+      openingBalanceAmount: 0,
+      openingBalanceType: 'DR',
     });
     this.customersService.getNextCustomerCode().subscribe({
       next: (code) => this.autoCustomerCode.set(code),
@@ -229,8 +255,7 @@ export class CustomersComponent implements OnInit {
         stateCode: val.stateCode,
         pincode: val.pincode,
       },
-      // openingBalance: Number(val.openingBalance) || 0,
-      // creditLimit: Number(val.creditLimit) || 0,
+      openingBalance: toSignedOpeningBalance(val.openingBalanceAmount, val.openingBalanceType),
       notes: val.notes || undefined,
     };
 

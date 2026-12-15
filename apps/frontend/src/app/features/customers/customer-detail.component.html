@@ -7,6 +7,7 @@
       <div class="skeleton-card"></div>
       <div class="skeleton-card"></div>
       <div class="skeleton-card"></div>
+      <div class="skeleton-card"></div>
     </div>
   </div>
 
@@ -190,6 +191,21 @@
         </div>
       </div>
 
+      <div class="metric-card card-discount">
+        <div class="metric-top">
+          <span class="metric-icon-box">
+            <svg viewBox="0 0 24 24" width="14" height="14" stroke="currentColor" stroke-width="2.2" fill="none">
+              <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+              <line x1="7" y1="7" x2="7.01" y2="7"></line>
+            </svg>
+          </span>
+          <span class="metric-label">Total Discount</span>
+        </div>
+        <div class="metric-bottom">
+          <span class="metric-val text-amber">₹{{ totalDiscount() | number:'1.2-2' }}</span>
+        </div>
+      </div>
+
       <div class="metric-card card-due">
         <div class="metric-top">
           <span class="metric-icon-box">
@@ -201,8 +217,11 @@
           <span class="metric-label">Outstanding Due</span>
         </div>
         <div class="metric-bottom">
-          <span class="metric-val" [class.text-red]="currentBalance() > 0" [class.text-green]="currentBalance() <= 0">₹{{ currentBalance() | number:'1.2-2' }}</span>
-          <span class="metric-chip chip-settled" *ngIf="currentBalance() <= 0">Settled</span>
+          <span class="metric-val" [class.text-red]="currentBalance() > 0" [class.text-green]="currentBalance() <= 0">
+            {{ currentBalance() < 0 ? ('₹' + ((-currentBalance()) | number:'1.2-2') + ' Cr') : ('₹' + (currentBalance() | number:'1.2-2')) }}
+          </span>
+          <span class="metric-chip chip-settled" *ngIf="currentBalance() === 0">Settled</span>
+          <span class="metric-chip chip-settled" *ngIf="currentBalance() < 0">Advance Credit</span>
         </div>
       </div>
     </div>
@@ -260,6 +279,13 @@
           <div class="detail-item">
             <span class="detail-label">PAN Number</span>
             <span class="detail-value font-mono">{{ customer()?.pan || '—' }}</span>
+          </div>
+
+          <div class="detail-item">
+            <span class="detail-label">Opening Balance</span>
+            <span class="detail-value font-mono" [class.text-red]="(customer()?.openingBalance || 0) > 0" [class.text-green]="(customer()?.openingBalance || 0) < 0">
+              {{ (customer()?.openingBalance || 0) > 0 ? ('₹' + ((customer()?.openingBalance || 0) | number:'1.2-2') + ' (Receivable Dr)') : ((customer()?.openingBalance || 0) < 0 ? ('₹' + ((-(customer()?.openingBalance || 0)) | number:'1.2-2') + ' (Advance Credit Cr)') : '₹0.00') }}
+            </span>
           </div>
 
           <div class="detail-item" *ngIf="customer()?.notes">
@@ -721,8 +747,8 @@
             <input type="text" formControlName="contactPerson" placeholder="e.g. Suresh Jain" />
           </div>
           <div class="form-group flex-1" [class.has-error]="editCustomerForm.get('mobile')?.invalid && editCustomerForm.get('mobile')?.touched">
-            <label>Mobile Number (10 digits) *</label>
-            <input type="tel" formControlName="mobile" placeholder="9876543210" maxlength="10" />
+            <label>Mobile Number *</label>
+            <input type="tel" formControlName="mobile" placeholder="e.g. +91 9822012345" maxlength="16" />
           </div>
         </div>
 
@@ -772,6 +798,21 @@
           </div>
         </div>
 
+        <!-- Opening Balance (Editable by Admin / Super Admin) -->
+        <div class="form-row">
+          <div class="form-group flex-1" [class.has-error]="editCustomerForm.get('openingBalanceAmount')?.invalid && editCustomerForm.get('openingBalanceAmount')?.touched">
+            <label>Opening Balance (₹)</label>
+            <input type="number" formControlName="openingBalanceAmount" placeholder="0" min="0" step="0.01" id="input-edit-cust-opening-balance" />
+          </div>
+          <div class="form-group flex-1">
+            <label>Balance Type</label>
+            <select formControlName="openingBalanceType" id="select-edit-cust-opening-type">
+              <option value="DR">Receivable (Dr) — Customer Owes</option>
+              <option value="CR">Advance Credit (Cr) — Advance Paid</option>
+            </select>
+          </div>
+        </div>
+
         <!-- Notes -->
         <div class="form-group">
           <label>Internal Notes / Trade Terms</label>
@@ -781,7 +822,7 @@
         <!-- Modal Actions -->
         <div class="modal-actions">
           <button type="button" class="btn-cancel" (click)="closeEditModal()">Cancel</button>
-          <button type="submit" class="btn-submit" [disabled]="isSubmittingEdit() || editCustomerForm.invalid">
+          <button type="submit" class="btn-submit" [disabled]="isSubmittingEdit()">
             <span class="spinner" *ngIf="isSubmittingEdit()"></span>
             <span>{{ isSubmittingEdit() ? 'Saving Changes...' : 'Save Changes' }}</span>
           </button>
@@ -970,7 +1011,12 @@
           </div>
 
           <div class="empty-bills-note" *ngIf="lumpSumPreview().items.length === 0">
-            <p>🎉 This customer has no unpaid bills. This payment of ₹{{ lumpSumEnteredAmount() | number:'1.2-2' }} will be saved as an advance credit on their account.</p>
+            <p *ngIf="lumpSumPreview().openingBalanceSettled > 0">
+              ✅ ₹{{ lumpSumPreview().openingBalanceSettled | number:'1.2-2' }} will apply toward the buyer's pending Opening Balance<span *ngIf="lumpSumPreview().advanceCredit > 0"> and ₹{{ lumpSumPreview().advanceCredit | number:'1.2-2' }} will be kept as Advance Credit</span>.
+            </p>
+            <p *ngIf="lumpSumPreview().openingBalanceSettled === 0">
+              🎉 This customer has no unpaid bills. This payment of ₹{{ lumpSumEnteredAmount() | number:'1.2-2' }} will be saved as an advance credit on their account.
+            </p>
           </div>
 
           <!-- Allocation Summary Badges -->
@@ -986,6 +1032,10 @@
             <div class="total-stat text-blue">
               <span>Allocated to Bills:</span>
               <strong class="font-mono">₹{{ lumpSumPreview().totalAllocated | number:'1.2-2' }}</strong>
+            </div>
+            <div class="total-stat text-blue" *ngIf="lumpSumPreview().openingBalanceSettled > 0">
+              <span>Opening Balance Settled:</span>
+              <strong class="font-mono">₹{{ lumpSumPreview().openingBalanceSettled | number:'1.2-2' }}</strong>
             </div>
             <div class="total-stat font-bold" *ngIf="lumpSumPreview().totalDiscountsGiven > 0">
               <span>Total Settled:</span>

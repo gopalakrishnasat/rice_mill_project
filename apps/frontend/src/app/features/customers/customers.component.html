@@ -45,12 +45,16 @@
         <span class="metric-val text-green">₹{{ totalBilledSum() | number:'1.2-2' }}</span>
       </div>
       <div class="metric-card">
-        <span class="metric-label">Total Receivables (Pending ₹)</span>
-        <span class="metric-val text-red">₹{{ totalReceivables() | number:'1.2-2' }}</span>
+        <span class="metric-label">Total Collected</span>
+        <span class="metric-val text-blue">₹{{ totalCollectedSum() | number:'1.2-2' }}</span>
       </div>
       <div class="metric-card">
-        <span class="metric-label">Next Buyer Code</span>
-        <span class="metric-val text-gold" id="next-cust-code">{{ autoCustomerCode() }}</span>
+        <span class="metric-label">Total Discount</span>
+        <span class="metric-val text-gold">₹{{ totalDiscountSum() | number:'1.2-2' }}</span>
+      </div>
+      <div class="metric-card">
+        <span class="metric-label">Total Receivables (Pending ₹)</span>
+        <span class="metric-val text-red">₹{{ totalReceivables() | number:'1.2-2' }}</span>
       </div>
     </div>
 
@@ -154,7 +158,7 @@
                   [class.balance-due]="c.currentBalance > 0"
                   [class.balance-clear]="c.currentBalance <= 0"
                 >
-                  ₹{{ (c.currentBalance || 0) | number:'1.2-2' }}
+                  {{ c.currentBalance < 0 ? ('₹' + ((-c.currentBalance) | number:'1.2-2') + ' Cr (Advance)') : ('₹' + ((c.currentBalance || 0) | number:'1.2-2')) }}
                 </span>
               </td>
               <td class="text-right">
@@ -277,19 +281,20 @@
           </div>
         </div>
 
-        <!-- Opening Balance & Credit Limit (Commented out: not required in new buyer registration) -->
-        <!--
+        <!-- Opening Balance (Receivable Dr / Advance Credit Cr) -->
         <div class="form-row">
-          <div class="form-group flex-1">
+          <div class="form-group flex-1" [class.has-error]="createCustomerForm.get('openingBalanceAmount')?.invalid && createCustomerForm.get('openingBalanceAmount')?.touched">
             <label>Opening Balance (₹)</label>
-            <input type="number" formControlName="openingBalance" placeholder="0" />
+            <input type="number" formControlName="openingBalanceAmount" placeholder="0" min="0" step="0.01" id="input-cust-opening-balance" />
           </div>
           <div class="form-group flex-1">
-            <label>Credit Limit (₹)</label>
-            <input type="number" formControlName="creditLimit" placeholder="0" />
+            <label>Balance Type</label>
+            <select formControlName="openingBalanceType" id="select-cust-opening-type">
+              <option value="DR">Receivable (Dr) — Customer Owes</option>
+              <option value="CR">Advance Credit (Cr) — Advance Paid</option>
+            </select>
           </div>
         </div>
-        -->
 
         <!-- Modal Actions -->
         <div class="modal-actions">

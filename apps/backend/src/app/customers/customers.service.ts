@@ -110,8 +110,9 @@ export class CustomersService {
       );
     }
 
-    // Opening Balance and Credit Limit are omitted from new buyer registration
-    // const openingBalance = dto.openingBalance ?? 0;
+    const rawOpening = Number(dto.openingBalance ?? 0);
+    const openingBalance =
+      isNaN(rawOpening) || rawOpening === 0 ? 0 : Number(rawOpening.toFixed(2));
 
     const cleanGstin = dto.gstin?.toUpperCase().trim();
     const billingAddress = { ...dto.billingAddress };
@@ -134,11 +135,9 @@ export class CustomersService {
       pan: dto.pan?.toUpperCase().trim(),
       billingAddress,
       shippingAddress: dto.shippingAddress || billingAddress,
-      // creditLimit: dto.creditLimit ?? 0,
-      creditLimit: 0,
-      // openingBalance,
-      openingBalance: 0,
-      currentBalance: 0,
+      creditLimit: dto.creditLimit ?? 0,
+      openingBalance,
+      currentBalance: openingBalance,
       totalBilled: 0,
       totalPaid: 0,
       isActive: true,
@@ -158,6 +157,7 @@ export class CustomersService {
           customerId: saved._id.toString(),
           customerCode: saved.customerCode,
           companyName: saved.companyName,
+          openingBalance,
         },
       });
     }
@@ -196,6 +196,20 @@ export class CustomersService {
     }
     if (dto.shippingAddress !== undefined) customer.shippingAddress = dto.shippingAddress;
     if (dto.creditLimit !== undefined) customer.creditLimit = dto.creditLimit;
+    let deltaOpening = 0;
+    const prevOpening = Number((customer.openingBalance || 0).toFixed(2));
+    if (dto.openingBalance !== undefined) {
+      const rawNewOpening = Number(dto.openingBalance);
+      const newOpening =
+        isNaN(rawNewOpening) || rawNewOpening === 0
+          ? 0
+          : Number(rawNewOpening.toFixed(2));
+      deltaOpening = Number((newOpening - prevOpening).toFixed(2));
+      customer.openingBalance = newOpening;
+      customer.currentBalance = Number(
+        ((customer.currentBalance || 0) + deltaOpening).toFixed(2),
+      );
+    }
     if (dto.isActive !== undefined) customer.isActive = dto.isActive;
     if (dto.notes !== undefined) customer.notes = dto.notes?.trim();
 
@@ -210,6 +224,12 @@ export class CustomersService {
         metadata: {
           customerId: updated._id.toString(),
           customerCode: updated.customerCode,
+          ...(deltaOpening !== 0
+            ? {
+                previousOpeningBalance: prevOpening,
+                newOpeningBalance: updated.openingBalance,
+              }
+            : {}),
         },
       });
     }

@@ -4,8 +4,9 @@ import {
   IsOptional,
   IsEnum,
   IsNumber,
+  IsIn,
 } from 'class-validator';
-import { ProductCategory } from '@rice-mill-project/shared-types';
+import { ProductCategory, ProductUnit, WeightUnit } from '@rice-mill-project/shared-types';
 
 export class CreateProductDto {
   @IsString()
@@ -28,9 +29,17 @@ export class CreateProductDto {
   @IsNotEmpty()
   bagWeightKg!: number;
 
-  @IsString()
+  @IsNumber()
+  @IsOptional()
+  bagWeightValue?: number;
+
+  @IsIn(['kg', 'g'])
+  @IsOptional()
+  bagWeightUnit?: WeightUnit;
+
+  @IsIn(['BAG', 'KG', 'G'])
   @IsNotEmpty()
-  unit!: 'BAG' | 'KG';
+  unit!: ProductUnit;
 
   @IsNumber()
   @IsNotEmpty()

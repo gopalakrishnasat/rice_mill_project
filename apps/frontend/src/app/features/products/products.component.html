@@ -208,19 +208,19 @@
 
               <!-- Package Wt / UOM -->
               <td class="col-uom">
-                <span class="uom-badge" *ngIf="p.unit === 'BAG'">{{ p.bagWeightKg }} kg / bag</span>
-                <span class="uom-loose" *ngIf="p.unit === 'KG'">Loose (per kg)</span>
+                <span class="uom-badge" *ngIf="p.unit === 'BAG'">{{ getDisplayWeight(p) }} {{ getWeightUnitLabel(p) }} / bag</span>
+                <span class="uom-loose" *ngIf="p.unit === 'KG' || p.unit === 'G'">Loose (per {{ p.unit === 'G' ? 'g' : 'kg' }})</span>
               </td>
 
               <!-- Unit -->
               <td class="col-unit">
-                <span class="unit-pill">{{ p.unit === 'BAG' ? 'Bag' : 'Kg' }}</span>
+                <span class="unit-pill">{{ getUnitBadgeLabel(p.unit) }}</span>
               </td>
 
               <!-- Rate -->
               <td class="col-rate text-right">
                 <span class="rate-val">₹{{ p.defaultRate | number:'1.2-2' }}</span>
-                <span class="rate-unit-sub">/ {{ p.unit === 'BAG' ? 'bag' : 'kg' }}</span>
+                <span class="rate-unit-sub">/ {{ getRateUnitLabel(p.unit) }}</span>
               </td>
 
               <!-- Tax -->
@@ -354,25 +354,33 @@
             <select formControlName="unit" (change)="onUnitChange()">
               <option value="BAG">Bag</option>
               <option value="KG">Kg (Loose)</option>
+              <option value="G">Grams (Loose)</option>
             </select>
             <span class="field-hint">Billing measurement unit</span>
           </div>
 
-          <!-- Package Weight (UOM in kg) -->
+          <!-- Package Weight (UOM in kg or grams) -->
           <div class="form-group">
             <label>Bag Weight (Pkg Wt) *</label>
-            <div class="input-with-suffix" [class.input-disabled]="productForm.get('unit')?.value === 'KG'">
+            <div class="input-with-suffix" [class.input-disabled]="isLooseUnit()">
               <input
                 type="number"
                 formControlName="bagWeightKg"
-                placeholder="25"
+                [placeholder]="productForm.get('bagWeightUnit')?.value === 'g' ? '500' : '25'"
                 min="0.1"
                 step="any"
-                [readonly]="productForm.get('unit')?.value === 'KG'"
+                [readonly]="isLooseUnit()"
               />
-              <span class="input-suffix" *ngIf="productForm.get('unit')?.value !== 'KG'">kg</span>
+              <select
+                class="input-suffix-select"
+                formControlName="bagWeightUnit"
+                aria-label="Bag weight unit"
+              >
+                <option value="kg">kg</option>
+                <option value="g">g</option>
+              </select>
             </div>
-            <span class="field-hint">{{ productForm.get('unit')?.value === 'KG' ? 'Not needed for loose Kg' : 'Standard bag weight in kg' }}</span>
+            <span class="field-hint">{{ isLooseUnit() ? ('Not needed for loose ' + (productForm.get('unit')?.value === 'G' ? 'grams' : 'kg')) : 'Standard bag weight in kg or grams' }}</span>
           </div>
         </div>
 
@@ -382,7 +390,7 @@
             <label class="label-with-pricing-hint">
               <span>Default Selling Rate (₹) *</span>
               <span class="pricing-basis-tag">
-                Basis: ₹ per {{ productForm.get('unit')?.value === 'KG' ? 'Kg' : 'Bag' }}
+                Basis: ₹ per {{ getUnitBadgeLabel(productForm.get('unit')?.value) }}
               </span>
             </label>
             <input

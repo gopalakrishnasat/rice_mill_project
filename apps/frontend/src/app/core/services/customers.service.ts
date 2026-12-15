@@ -90,10 +90,10 @@ export class CustomersService {
         stateCode: '',
         pincode: '',
       },
-      currentBalance: c.currentBalance ?? 0,
-      totalBilled: c.totalBilled ?? 0,
-      totalPaid: c.totalPaid ?? 0,
-      openingBalance: c.openingBalance ?? 0,
+      currentBalance: Number((c.currentBalance ?? 0).toFixed(2)),
+      totalBilled: Number((c.totalBilled ?? 0).toFixed(2)),
+      totalPaid: Number((c.totalPaid ?? 0).toFixed(2)),
+      openingBalance: Number((c.openingBalance ?? 0).toFixed(2)),
     };
   }
 }

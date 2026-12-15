@@ -11,6 +11,7 @@ import { ProductsModule } from './products/products.module';
 import { InvoicesModule } from './invoices/invoices.module';
 import { CompanyModule } from './company/company.module';
 import { BillInvoicesModule } from './bill-invoices/bill-invoices.module';
+import { BillCustomersModule } from './bill-customers/bill-customers.module';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import { BillInvoicesModule } from './bill-invoices/bill-invoices.module';
     InvoicesModule,
     CompanyModule,
     BillInvoicesModule,
+    BillCustomersModule,
   ],
   controllers: [],
   providers: [],

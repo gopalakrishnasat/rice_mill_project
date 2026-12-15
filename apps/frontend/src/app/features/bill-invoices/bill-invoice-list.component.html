@@ -10,11 +10,12 @@
         Simplified customer bills with independent sequential numbering. Strictly isolated from official tax books & ledger.
       </p>
     </div>
-    <div class="header-right" *ngIf="canManageBills()">
+    <div class="header-right">
       <a
         routerLink="/bill-invoices/create"
         class="btn-primary-cta"
         id="btn-create-bill-invoice"
+        *ngIf="canManageBills()"
       >
         <span class="btn-icon">＋</span>
         <span>Create Bill Invoice</span>
@@ -52,6 +53,45 @@
       </div>
     </div>
 
+    <div class="metric-card">
+      <div class="metric-icon-box paid-icon">
+        <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="2" fill="none">
+          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+          <polyline points="22 4 12 14.01 9 11.01"></polyline>
+        </svg>
+      </div>
+      <div class="metric-data">
+        <span class="metric-label">Collected</span>
+        <strong class="metric-value text-blue">₹{{ totalPaidAmount() | number:'1.2-2' }}</strong>
+      </div>
+    </div>
+
+    <div class="metric-card">
+      <div class="metric-icon-box discount-icon">
+        <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="2" fill="none">
+          <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+          <line x1="7" y1="7" x2="7.01" y2="7"></line>
+        </svg>
+      </div>
+      <div class="metric-data">
+        <span class="metric-label">Total Discount</span>
+        <strong class="metric-value text-amber">₹{{ totalDiscountAmount() | number:'1.2-2' }}</strong>
+      </div>
+    </div>
+
+    <div class="metric-card">
+      <div class="metric-icon-box due-icon">
+        <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="2" fill="none">
+          <circle cx="12" cy="12" r="10"></circle>
+          <polyline points="12 6 12 12 16 14"></polyline>
+        </svg>
+      </div>
+      <div class="metric-data">
+        <span class="metric-label">Outstanding Due</span>
+        <strong class="metric-value text-red">₹{{ totalPendingDue() | number:'1.2-2' }}</strong>
+      </div>
+    </div>
+
     <div class="metric-card info-card">
       <div class="metric-icon-box isolation-icon">
         <svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="2" fill="none">
@@ -62,7 +102,7 @@
       <div class="metric-data">
         <span class="metric-label">Accounting Status</span>
         <strong class="metric-value isolation-text">100% Isolated</strong>
-        <span class="metric-sub">Zero ledger debit / Zero tax impact</span>
+        <span class="metric-sub">Separate bill_payment_receipts</span>
       </div>
     </div>
   </div>
@@ -209,12 +249,48 @@
         />
       </div>
       <button
-        *ngIf="searchQuery() || selectedCustomerId() || startDate() || endDate()"
+        *ngIf="searchQuery() || selectedCustomerId() || selectedPaymentFilter() !== 'ALL' || startDate() || endDate()"
         type="button"
         class="btn-clear-filters"
         (click)="clearFilters()"
       >
         Clear Filters
+      </button>
+    </div>
+
+    <!-- Payment Status Filter Pills -->
+    <div class="payment-filter-pills">
+      <button
+        type="button"
+        class="filter-pill"
+        [class.active]="selectedPaymentFilter() === 'ALL'"
+        (click)="onPaymentFilterChange('ALL')"
+      >
+        All Bills
+      </button>
+      <button
+        type="button"
+        class="filter-pill pill-unpaid"
+        [class.active]="selectedPaymentFilter() === 'UNPAID'"
+        (click)="onPaymentFilterChange('UNPAID')"
+      >
+        Unpaid
+      </button>
+      <button
+        type="button"
+        class="filter-pill"
+        [class.active]="selectedPaymentFilter() === 'PARTIAL'"
+        (click)="onPaymentFilterChange('PARTIAL')"
+      >
+        Partially Paid
+      </button>
+      <button
+        type="button"
+        class="filter-pill pill-paid"
+        [class.active]="selectedPaymentFilter() === 'PAID'"
+        (click)="onPaymentFilterChange('PAID')"
+      >
+        Fully Paid
       </button>
     </div>
   </div>
@@ -245,17 +321,18 @@
       <table class="data-table">
         <thead>
           <tr>
-            <th>Bill Number</th>
+            <th>Bill #</th>
             <th>Date</th>
             <th>Buyer / Customer</th>
-            <th>Vehicle No</th>
-            <th>Items</th>
-            <th class="text-right">Total Amount</th>
-            <th class="text-center">Actions</th>
+            <th class="text-right">Total (₹)</th>
+            <th class="text-right">Disc. (₹)</th>
+            <th class="text-right">Due (₹)</th>
+            <th>Status</th>
+            <th class="text-center actions-col">Actions</th>
           </tr>
         </thead>
         <tbody>
-          <tr *ngFor="let bill of bills()">
+          <tr *ngFor="let bill of pagedBills()">
             <td class="bill-number-cell">
               <a [routerLink]="['/bill-invoices', bill.id, 'print']" class="bill-num-link">
                 {{ bill.billNumber }}
@@ -265,24 +342,56 @@
               {{ bill.date | date:'dd MMM yyyy' }}
             </td>
             <td class="buyer-cell">
-              <strong>{{ bill.customerSnapshot.companyName || 'Cash Customer' }}</strong>
+              <ng-container *ngIf="getBuyerCustomerId(bill) as buyerId; else plainBuyer">
+                <a
+                  [routerLink]="['/bill-customers', buyerId]"
+                  class="buyer-name-link"
+                  title="Open Bill Customer Profile & Khata"
+                >
+                  <strong>{{ bill.customerSnapshot.companyName || 'Cash Customer' }}</strong>
+                </a>
+              </ng-container>
+              <ng-template #plainBuyer>
+                <strong>{{ bill.customerSnapshot.companyName || 'Cash Customer' }}</strong>
+              </ng-template>
               <small *ngIf="bill.customerSnapshot.mobile" class="buyer-sub">
                 📞 {{ bill.customerSnapshot.mobile }}
               </small>
             </td>
-            <td class="vehicle-cell">
-              <span *ngIf="bill.vehicleNumber" class="vehicle-tag">{{ bill.vehicleNumber }}</span>
-              <span *ngIf="!bill.vehicleNumber" class="text-muted">—</span>
-            </td>
-            <td class="items-cell">
-              <span class="items-badge">{{ bill.items.length }} {{ bill.items.length === 1 ? 'item' : 'items' }}</span>
-              <small class="items-preview" *ngIf="bill.items[0]">
-                {{ bill.items[0].description }}
-                <ng-container *ngIf="bill.items.length > 1"> +{{ bill.items.length - 1 }} more</ng-container>
-              </small>
-            </td>
             <td class="amount-cell text-right">
-              <strong>₹{{ bill.totalAmount | number:'1.2-2' }}</strong>
+              <div class="amount-stack">
+                <strong>₹{{ bill.totalAmount | number:'1.2-2' }}</strong>
+                <span class="paid-sub" *ngIf="(bill.paidAmount || 0) > 0">
+                  Paid: ₹{{ bill.paidAmount | number:'1.2-2' }}
+                </span>
+              </div>
+            </td>
+            <td class="text-right">
+              <span class="discount-pill" *ngIf="(bill.settlementDiscount || 0) > 0">
+                ₹{{ bill.settlementDiscount | number:'1.2-2' }}
+              </span>
+              <span class="text-muted" *ngIf="!bill.settlementDiscount || bill.settlementDiscount <= 0">—</span>
+            </td>
+            <td class="text-right">
+              <div class="pending-cell" *ngIf="(bill.balanceAmount || 0) > 0">
+                <span class="pending-val font-mono">
+                  ₹{{ bill.balanceAmount | number:'1.2-2' }}
+                </span>
+              </div>
+              <div class="settled-cell" *ngIf="(bill.balanceAmount || 0) <= 0">
+                <span class="no-due-tag">No Due</span>
+              </div>
+            </td>
+            <td>
+              <span
+                class="pay-pill"
+                [class.pay-unpaid]="bill.paymentStatus === 'UNPAID'"
+                [class.pay-partial]="bill.paymentStatus === 'PARTIAL'"
+                [class.pay-paid]="bill.paymentStatus === 'PAID'"
+              >
+                <span class="status-dot"></span>
+                {{ bill.paymentStatus }}
+              </span>
             </td>
             <td class="actions-cell text-center">
               <div class="action-buttons-group">
@@ -306,9 +415,9 @@
                   ⬇️
                 </a>
 
-                <!-- Edit -->
+                <!-- Edit (Locked once PAID) -->
                 <a
-                  *ngIf="canManageBills()"
+                  *ngIf="canManageBills() && bill.paymentStatus !== 'PAID'"
                   [routerLink]="['/bill-invoices', bill.id, 'edit']"
                   class="action-btn edit-btn"
                   title="Edit Bill"
@@ -316,9 +425,9 @@
                   ✏️
                 </a>
 
-                <!-- Delete -->
+                <!-- Delete (Only when no payments recorded) -->
                 <button
-                  *ngIf="canManageBills()"
+                  *ngIf="canManageBills() && (bill.paidAmount || 0) === 0 && (bill.settlementDiscount || 0) === 0"
                   type="button"
                   class="action-btn delete-btn"
                   (click)="deleteBill(bill)"
@@ -326,11 +435,85 @@
                 >
                   🗑️
                 </button>
+
+                <!-- Record Payment -->
+                <button
+                  type="button"
+                  class="btn-action-pay"
+                  *ngIf="canManageBills() && bill.paymentStatus !== 'PAID'"
+                  (click)="openPaymentModal(bill)"
+                  title="Record Payment"
+                >
+                  +₹ Pay
+                </button>
               </div>
             </td>
           </tr>
         </tbody>
       </table>
+
+      <!-- Table Pagination Controls -->
+      <div class="table-pagination-row" *ngIf="bills().length > 0">
+        <div class="pagination-meta">
+          Showing <strong>{{ paginationInfo().start }}</strong> - <strong>{{ paginationInfo().end }}</strong> of <strong>{{ paginationInfo().total }}</strong> bill invoices
+          <span *ngIf="selectedCustomerId()" class="filtered-buyer-tag">👤 for selected buyer</span>
+          <span *ngIf="startDate() || endDate()" class="filtered-date-tag">
+            📅 {{ startDate() ? (startDate() | date:'dd MMM yyyy') : 'Past' }} to {{ endDate() ? (endDate() | date:'dd MMM yyyy') : 'Today' }}
+          </span>
+        </div>
+
+        <div class="pagination-actions">
+          <div class="page-size-selector">
+            <label for="bill-page-size">Rows:</label>
+            <select id="bill-page-size" [ngModel]="pageSize()" (ngModelChange)="setPageSize($event)">
+              <option [ngValue]="10">10</option>
+              <option [ngValue]="20">20</option>
+              <option [ngValue]="25">25</option>
+              <option [ngValue]="50">50</option>
+              <option [ngValue]="100">100</option>
+            </select>
+          </div>
+
+          <div class="page-nav-btns">
+            <button
+              type="button"
+              class="btn-page-nav"
+              [disabled]="currentPage() === 1"
+              (click)="prevPage()"
+              title="Previous Page"
+            >
+              ◀ Prev
+            </button>
+            <button
+              *ngFor="let p of pagesArray()"
+              type="button"
+              class="btn-page-number"
+              [class.active]="currentPage() === p"
+              (click)="goToPage(p)"
+              [title]="'Go to page ' + p"
+            >
+              {{ p }}
+            </button>
+            <button
+              type="button"
+              class="btn-page-nav"
+              [disabled]="currentPage() >= totalPages()"
+              (click)="nextPage()"
+              title="Next Page"
+            >
+              Next ▶
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
+
+  <!-- Record Payment Modal (Single Bill) -->
+  <app-record-payment-modal
+    *ngIf="selectedBillForPayment()"
+    [billInvoice]="selectedBillForPayment()!"
+    (closed)="closePaymentModal()"
+    (paymentRecorded)="onPaymentRecorded()"
+  />
 </div>

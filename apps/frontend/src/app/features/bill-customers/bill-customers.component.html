@@ -1,0 +1,323 @@
+<div class="customers-page">
+  <main class="page-container">
+    <!-- Page Action Header -->
+    <div class="page-header-row">
+      <div class="header-titles">
+        <h1>Bill Customers &amp; Khata Book</h1>
+        <p>Separate buyer directory and payment khata exclusively for Non-GST Bill Invoices (isolated from Official GST Accounts)</p>
+      </div>
+
+      <div class="header-actions" *ngIf="canManageCustomers()">
+        <a routerLink="/bill-invoices/create" class="btn-new-bill" id="bill-customers-create-bill-btn">
+          <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.2" fill="none">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <line x1="12" y1="18" x2="12" y2="12"></line>
+            <line x1="9" y1="15" x2="15" y2="15"></line>
+          </svg>
+          <span>+ Create Bill</span>
+        </a>
+        <button
+          type="button"
+          class="create-btn"
+          (click)="openCreateModal()"
+          id="create-bill-buyer-btn"
+        >
+          <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.2" fill="none">
+            <line x1="12" y1="5" x2="12" y2="19"></line>
+            <line x1="5" y1="12" x2="19" y2="12"></line>
+          </svg>
+          <span>Add New Buyer</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Summary Metrics Row -->
+    <div class="metrics-grid metrics-grid-6">
+      <div class="metric-card">
+        <span class="metric-label">Total Bill Buyers</span>
+        <span class="metric-val">{{ totalCustomers() }}</span>
+      </div>
+
+      <div class="metric-card">
+        <span class="metric-label">Total Bill Revenue</span>
+        <span class="metric-val text-green">₹{{ totalBilledVolume() | number:'1.2-2' }}</span>
+      </div>
+
+      <div class="metric-card">
+        <span class="metric-label">Collected Bill Volume</span>
+        <span class="metric-val text-blue">₹{{ totalCollectedVolume() | number:'1.2-2' }}</span>
+      </div>
+
+      <div class="metric-card">
+        <span class="metric-label">Total Discount</span>
+        <span class="metric-val text-gold">₹{{ totalDiscountVolume() | number:'1.2-2' }}</span>
+      </div>
+
+      <div class="metric-card">
+        <span class="metric-label">Total Pending Bill Due</span>
+        <span class="metric-val" [class.text-red]="totalOutstanding() > 0" [class.text-green]="totalOutstanding() <= 0">
+          ₹{{ totalOutstanding() | number:'1.2-2' }}
+        </span>
+      </div>
+
+      <div class="metric-card">
+        <span class="metric-label">Buyers With Due</span>
+        <span class="metric-val text-gold">{{ buyersWithDueCount() }}</span>
+      </div>
+    </div>
+
+    <!-- Feedback Banner -->
+    <div *ngIf="alertMessage()" class="alert-banner" [class.alert-success]="alertMessage()?.type === 'success'" [class.alert-error]="alertMessage()?.type === 'error'">
+      {{ alertMessage()?.text }}
+    </div>
+
+    <!-- Search & Filter Bar -->
+    <div class="filters-card">
+      <div class="search-box">
+        <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none">
+          <circle cx="11" cy="11" r="8"></circle>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        </svg>
+        <input
+          type="text"
+          [ngModel]="searchQuery()"
+          (ngModelChange)="searchQuery.set($event)"
+          placeholder="Search buyer firm, BCUST code, contact, mobile, or city..."
+          id="bill-customers-search-input"
+        />
+      </div>
+
+      <div class="filters-group">
+        <button
+          type="button"
+          class="filter-pill"
+          [class.active]="activeFilter() === 'ALL'"
+          (click)="activeFilter.set('ALL')"
+        >
+          All Buyers ({{ customers().length }})
+        </button>
+        <button
+          type="button"
+          class="filter-pill pill-balance"
+          [class.active]="activeFilter() === 'DUE'"
+          (click)="activeFilter.set('DUE')"
+        >
+          Outstanding Due ({{ buyersWithDueCount() }})
+        </button>
+        <button
+          type="button"
+          class="filter-pill"
+          [class.active]="activeFilter() === 'CLEAR'"
+          (click)="activeFilter.set('CLEAR')"
+        >
+          All Clear ({{ customers().length - buyersWithDueCount() }})
+        </button>
+
+        <button type="button" class="refresh-btn" (click)="loadCustomers()" title="Refresh List">
+          <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <polyline points="1 20 1 14 7 14"></polyline>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Directory Data Table -->
+    <div class="table-card">
+      <div class="table-responsive" *ngIf="!isLoading()">
+        <table class="data-table" *ngIf="filteredCustomers().length > 0">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Company / Buyer Firm</th>
+              <th>Contact &amp; Phone</th>
+              <th>GSTIN</th>
+              <th>Location</th>
+              <th class="text-right">Pending Due (₹)</th>
+              <th class="text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              *ngFor="let cust of filteredCustomers()"
+              (click)="viewCustomerKhata(cust)"
+              style="cursor: pointer;"
+            >
+              <td>
+                <span class="code-badge">{{ cust.customerCode }}</span>
+              </td>
+              <td>
+                <div class="firm-name">
+                  <strong class="firm-name-text">{{ cust.companyName }}</strong>
+                  <span class="view-profile-hint">Open Bill Khata Profile →</span>
+                </div>
+              </td>
+              <td>
+                <div class="contact-info">
+                  <span class="person-name">{{ cust.contactPerson || '—' }}</span>
+                  <span class="mobile-num">{{ cust.mobile }}</span>
+                </div>
+              </td>
+              <td>
+                <span class="gst-text font-mono">{{ cust.gstin || 'Unregistered' }}</span>
+              </td>
+              <td>
+                <span class="location-badge">
+                  {{ cust.billingAddress.city || '—' }}<span *ngIf="cust.billingAddress.state">, {{ cust.billingAddress.state }}</span>
+                </span>
+              </td>
+              <td class="text-right">
+                <span
+                  class="balance-pill font-mono"
+                  [class.balance-due]="(cust.currentBalance || 0) > 0"
+                  [class.balance-clear]="(cust.currentBalance || 0) <= 0"
+                >
+                  {{ (cust.currentBalance || 0) < 0 ? ('₹' + ((-(cust.currentBalance || 0)) | number:'1.2-2') + ' Cr (Advance)') : ('₹' + ((cust.currentBalance || 0) | number:'1.2-2')) }}
+                </span>
+              </td>
+              <td class="text-right">
+                <div class="actions-cell">
+                  <button
+                    *ngIf="canManageCustomers()"
+                    type="button"
+                    class="btn-action btn-bill"
+                    (click)="createBillForCustomer(cust, $event)"
+                    title="Create Bill Invoice for this buyer"
+                  >
+                    + Bill
+                  </button>
+                  <button
+                    type="button"
+                    class="btn-action btn-khata"
+                    (click)="viewCustomerKhata(cust, $event)"
+                    title="Open Bill Khata & Receipts"
+                  >
+                    Khata →
+                  </button>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="empty-state" *ngIf="filteredCustomers().length === 0">
+          <div class="empty-icon">📒</div>
+          <h4>No Bill Customers Found</h4>
+          <p>Add a new Non-GST Bill Buyer or clear your search filter.</p>
+        </div>
+      </div>
+
+      <div class="loading-state" *ngIf="isLoading()">
+        <p>Loading bill customers...</p>
+      </div>
+    </div>
+  </main>
+
+  <!-- MODAL: ADD NEW BILL BUYER -->
+  <div class="modal-backdrop" *ngIf="showCreateModal()">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="header-titles">
+          <h3>Register New Bill Buyer</h3>
+          <p>Separate buyer account exclusively for Non-GST Bill Invoices &amp; BREC Receipts</p>
+        </div>
+        <button type="button" class="modal-close-btn" (click)="closeCreateModal()">✕</button>
+      </div>
+
+      <form [formGroup]="customerForm" (ngSubmit)="onSubmit()" class="modal-form">
+        <!-- Buyer Code & Trade Name -->
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label>
+              Buyer Code
+              <span class="auto-badge">Auto</span>
+            </label>
+            <input type="text" formControlName="customerCode" class="readonly-input font-mono" readonly />
+          </div>
+          <div class="form-group flex-2" [class.has-error]="customerForm.get('companyName')?.invalid && customerForm.get('companyName')?.touched">
+            <label>Firm / Buyer Trade Name *</label>
+            <input type="text" formControlName="companyName" placeholder="e.g. Shree Sai Traders" id="input-bill-cust-company" />
+          </div>
+        </div>
+
+        <!-- Contact Person & Mobile -->
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label>Contact Person</label>
+            <input type="text" formControlName="contactPerson" placeholder="e.g. Ramesh Patil" id="input-bill-cust-contact" />
+          </div>
+          <div class="form-group flex-1" [class.has-error]="customerForm.get('mobile')?.invalid && customerForm.get('mobile')?.touched">
+            <label>Mobile Number *</label>
+            <input type="tel" formControlName="mobile" placeholder="e.g. +91 9876543210" maxlength="16" id="input-bill-cust-mobile" />
+          </div>
+        </div>
+
+        <!-- Email, PAN & Optional GSTIN -->
+        <div class="form-row">
+          <div class="form-group flex-1">
+            <label>Email</label>
+            <input type="email" formControlName="email" placeholder="buyer@example.com" />
+          </div>
+          <div class="form-group flex-1">
+            <label>GSTIN (Optional)</label>
+            <input type="text" formControlName="gstin" placeholder="29AAACH2345D1Z4" maxlength="15" />
+          </div>
+        </div>
+
+        <!-- Address -->
+        <div class="form-group" [class.has-error]="customerForm.get('line1')?.invalid && customerForm.get('line1')?.touched">
+          <label>Billing Address Line 1 *</label>
+          <input type="text" formControlName="line1" placeholder="Shop / Market Yard No" id="input-bill-cust-line1" />
+        </div>
+
+        <div class="form-group">
+          <label>Address Line 2 / Landmark</label>
+          <input type="text" formControlName="line2" placeholder="Near APMC Market" />
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-1" [class.has-error]="customerForm.get('city')?.invalid && customerForm.get('city')?.touched">
+            <label>City *</label>
+            <input type="text" formControlName="city" placeholder="Raichur" id="input-bill-cust-city" />
+          </div>
+          <div class="form-group flex-1" [class.has-error]="customerForm.get('state')?.invalid && customerForm.get('state')?.touched">
+            <label>State *</label>
+            <input type="text" formControlName="state" placeholder="Karnataka" id="input-bill-cust-state" />
+          </div>
+          <div class="form-group flex-1" [class.has-error]="customerForm.get('pincode')?.invalid && customerForm.get('pincode')?.touched">
+            <label>Pincode *</label>
+            <input type="text" formControlName="pincode" placeholder="584101" maxlength="6" id="input-bill-cust-pincode" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group flex-1" [class.has-error]="customerForm.get('openingBalanceAmount')?.invalid && customerForm.get('openingBalanceAmount')?.touched">
+            <label>Opening Balance (₹)</label>
+            <input type="number" formControlName="openingBalanceAmount" placeholder="0" min="0" step="0.01" id="input-bill-cust-opening-balance" />
+          </div>
+          <div class="form-group flex-1">
+            <label>Balance Type</label>
+            <select formControlName="openingBalanceType" id="select-bill-cust-opening-type">
+              <option value="DR">Receivable (Dr) — Buyer Owes</option>
+              <option value="CR">Advance Credit (Cr) — Advance Paid</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Notes / Trade Remarks</label>
+          <input type="text" formControlName="notes" placeholder="Optional remarks" />
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-cancel" (click)="closeCreateModal()">Cancel</button>
+          <button type="submit" class="btn-submit" [disabled]="isSubmitting() || customerForm.invalid" id="btn-submit-bill-cust">
+            <span>{{ isSubmitting() ? 'Saving...' : 'Save Bill Buyer' }}</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>

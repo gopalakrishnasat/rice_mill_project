@@ -11,9 +11,10 @@ test.describe('05: GST Sales Invoices & Billing', () => {
   test('TC-INV-01: Invoices list renders header, metric cards, search inputs, and invoice table', async ({ page }) => {
     await expect(page.locator('h1.page-title')).toContainText('Sales Invoices & Billing');
 
-    // Metrics grid (Total Invoices, Revenue, Collected, Receivables)
+    // Metrics grid (Total Invoices, Revenue, Collected, Discount, Receivables)
     const metricCards = page.locator('.metric-card');
-    expect(await metricCards.count()).toBe(4);
+    expect(await metricCards.count()).toBe(5);
+    await expect(page.locator('.metrics-grid')).toContainText('Total Discount');
 
     // Search inputs
     await expect(page.locator('#invoice-buyer-filter-input')).toBeVisible();
@@ -152,7 +153,7 @@ test.describe('05: GST Sales Invoices & Billing', () => {
   test('TC-INV-04: View/Print invoice page renders A4 sheet with proper borders and Rupee symbol', async ({ page }) => {
     await page.waitForSelector('table.data-table tbody tr');
     // Click Print Bill icon button
-    const printBtn = page.locator('button.btn-print[title="Print Bill"]').first();
+    const printBtn = page.locator('button.btn-print[title="View / Print Bill"]').first();
     await expect(printBtn).toBeVisible();
     await printBtn.click();
 
@@ -181,7 +182,7 @@ test.describe('05: GST Sales Invoices & Billing', () => {
   test('TC-INV-05: Backend Invoice PDF endpoint returns valid PDF stream', async ({ page, request }) => {
     await page.waitForSelector('table.data-table tbody tr');
     // Click Print Bill icon button to get invoice ID
-    const printBtn = page.locator('button.btn-print[title="Print Bill"]').first();
+    const printBtn = page.locator('button.btn-print[title="View / Print Bill"]').first();
     await printBtn.click();
     await page.waitForURL('**/print');
 
@@ -190,8 +191,10 @@ test.describe('05: GST Sales Invoices & Billing', () => {
     expect(match).toBeTruthy();
     const invoiceId = match![1];
 
-    // Get token
-    const token = await page.evaluate(() => localStorage.getItem('rice_mill_token') || '');
+    // Get token (stored in sessionStorage when Remember Me is unchecked)
+    const token = await page.evaluate(
+      () => localStorage.getItem('rice_mill_token') || sessionStorage.getItem('rice_mill_token') || '',
+    );
     expect(token).toBeTruthy();
 
     // Request PDF from backend API

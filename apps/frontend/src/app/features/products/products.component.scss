@@ -715,6 +715,22 @@
     pointer-events: none;
   }
 
+  .input-suffix-select {
+    width: auto !important;
+    flex: 0 0 auto;
+    border: none !important;
+    border-left: 1px solid #e2e8f0 !important;
+    border-radius: 0 !important;
+    outline: none !important;
+    box-shadow: none !important;
+    background: #f8fafc !important;
+    padding: 0.5rem 0.55rem !important;
+    font-size: 0.8rem !important;
+    font-weight: 700;
+    color: #475569;
+    cursor: pointer;
+  }
+
   &:focus-within {
     border-color: #0284c7;
     box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
@@ -730,8 +746,11 @@
       cursor: not-allowed;
     }
 
-    .input-suffix {
-      color: #cbd5e1;
+    .input-suffix,
+    .input-suffix-select {
+      color: #94a3b8;
+      background: #f1f5f9 !important;
+      cursor: not-allowed;
     }
   }
 }

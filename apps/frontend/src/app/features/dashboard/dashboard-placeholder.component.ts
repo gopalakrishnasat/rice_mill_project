@@ -12,9 +12,11 @@ import {
   ICustomer,
   IProduct,
   ICompanyDetails,
+  InvoiceStatus,
   UserRole,
   PaymentStatus,
   ProductCategory,
+  formatProductBagUom,
 } from '@rice-mill-project/shared-types';
 
 export interface TopBuyerStat {
@@ -193,6 +195,16 @@ export class DashboardPlaceholderComponent implements OnInit, OnDestroy {
     );
   });
 
+  // Meta Analysis KPI: Total Settlement Discounts granted
+  readonly totalDiscount = computed(() =>
+    Number(
+      this.filteredInvoices()
+        .filter((inv) => inv.status !== InvoiceStatus.CANCELLED)
+        .reduce((sum, inv) => sum + (inv.settlementDiscount || 0), 0)
+        .toFixed(2),
+    ),
+  );
+
   // Collection Recovery Rate %
   readonly collectionRatePercent = computed(() => {
     const turnover = this.totalTurnover();
@@ -232,12 +244,21 @@ export class DashboardPlaceholderComponent implements OnInit, OnDestroy {
         const qty = it.qty || 0;
         let weightPerBag = 50;
 
-        // Check if uom specifies weight e.g. "9kg", "25kg", "50kg"
+        // Check if uom specifies weight e.g. "9kg", "25kg", "500g"
         if (it.uom && it.uom.toLowerCase().includes('kg')) {
           const parsed = parseFloat(it.uom);
           if (!isNaN(parsed) && parsed > 0) {
             weightPerBag = parsed;
           }
+        } else if (it.uom && /\d+(?:\.\d+)?\s*g\b/i.test(it.uom)) {
+          const parsed = parseFloat(it.uom);
+          if (!isNaN(parsed) && parsed > 0) {
+            weightPerBag = parsed / 1000;
+          }
+        } else if (it.unit === 'Kg') {
+          weightPerBag = 1;
+        } else if (it.unit === 'g') {
+          weightPerBag = 0.001;
         } else if (it.description && productWeightMap.has(it.description.trim().toLowerCase())) {
           weightPerBag = productWeightMap.get(it.description.trim().toLowerCase())!;
         }
@@ -410,7 +431,7 @@ export class DashboardPlaceholderComponent implements OnInit, OnDestroy {
         category: p.category || ProductCategory.RICE,
         bags: 0,
         revenue: 0,
-        uom: `${p.bagWeightKg || 25}kg`,
+        uom: p.unit === 'G' ? 'Loose (g)' : p.unit === 'KG' ? 'Loose (kg)' : formatProductBagUom(p),
       });
     }
 
@@ -438,7 +459,13 @@ export class DashboardPlaceholderComponent implements OnInit, OnDestroy {
 
           const uom =
             it.uom ||
-            (catalogMatch ? `${catalogMatch.bagWeightKg}kg` : (it.unit || 'Bag'));
+            (catalogMatch
+              ? catalogMatch.unit === 'G'
+                ? 'Loose (g)'
+                : catalogMatch.unit === 'KG'
+                ? 'Loose (kg)'
+                : formatProductBagUom(catalogMatch)
+              : (it.unit || 'Bag'));
 
           productMap.set(key, {
             displayName: rawName,
@@ -452,7 +479,7 @@ export class DashboardPlaceholderComponent implements OnInit, OnDestroy {
         const p = productMap.get(key)!;
         p.bags += it.qty || 0;
         p.revenue += it.amount || 0;
-        if (it.uom && !p.uom.includes('kg')) {
+        if (it.uom && !/(?:kg|g)\b/i.test(p.uom)) {
           p.uom = it.uom;
         }
       }

@@ -43,26 +43,14 @@ export class CustomerStatementPrintComponent implements OnInit {
 
   readonly openingBalance = computed<number>(() => {
     const startStr = this.startDate();
-    const ledger = this.allLedger();
-    const cust = this.customer();
-    if (!startStr || ledger.length === 0) {
-      return cust?.openingBalance || 0;
-    }
-
+    if (!startStr) return 0;
     const startMs = new Date(`${startStr}T00:00:00`).getTime();
-    const priorEntries = ledger.filter((e) => new Date(e.date).getTime() < startMs);
-
-    if (priorEntries.length > 0) {
-      return priorEntries[priorEntries.length - 1].runningBalance;
-    }
-
-    const hasOpeningInPeriod = ledger.some(
-      (e) => e.type === 'OPENING_BALANCE' && new Date(e.date).getTime() >= startMs
+    return Number(
+      this.allLedger()
+        .filter((e) => new Date(e.date).getTime() < startMs)
+        .reduce((sum, e) => sum + (e.debit || 0) - (e.credit || 0), 0)
+        .toFixed(2),
     );
-    if (!hasOpeningInPeriod && cust?.openingBalance) {
-      return cust.openingBalance;
-    }
-    return 0;
   });
 
   readonly statementData = computed<{
@@ -127,7 +115,7 @@ export class CustomerStatementPrintComponent implements OnInit {
 
   readonly closingBalanceWords = computed<string>(() => {
     const bal = this.statementData().closingBalance;
-    return convertNumberToIndianWords(bal);
+    return convertNumberToIndianWords(Math.abs(bal));
   });
 
   readonly downloadUrl = computed(() => {
@@ -280,8 +268,8 @@ export class CustomerStatementPrintComponent implements OnInit {
       case 'ALL_TIME': {
         const ledger = this.allLedger();
         if (ledger.length > 0) {
-          const firstDate = new Date(ledger[0].date);
-          this.startDate.set(this.formatDate(firstDate));
+          const earliestMs = Math.min(...ledger.map((e) => new Date(e.date).getTime()));
+          this.startDate.set(this.formatDate(new Date(earliestMs)));
         } else {
           this.startDate.set('2024-01-01');
         }

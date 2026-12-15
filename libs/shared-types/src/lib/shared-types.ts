@@ -171,8 +171,8 @@ export interface CreateCustomerDto {
   pan?: string;
   billingAddress: ICustomerAddress;
   shippingAddress?: ICustomerAddress;
-  // creditLimit?: number;
-  // openingBalance?: number;
+  creditLimit?: number;
+  openingBalance?: number;
   notes?: string;
 }
 
@@ -186,6 +186,7 @@ export interface UpdateCustomerDto {
   billingAddress?: ICustomerAddress;
   shippingAddress?: ICustomerAddress;
   creditLimit?: number;
+  openingBalance?: number;
   notes?: string;
   isActive?: boolean;
 }
@@ -200,14 +201,19 @@ export enum ProductCategory {
   PACKAGED = 'PACKAGED',
 }
 
+export type WeightUnit = 'kg' | 'g';
+export type ProductUnit = 'BAG' | 'KG' | 'G';
+
 export interface IProduct {
   id: string;
   productCode: string; // e.g. "PROD-001"
   name: string; // e.g. "Murmura - 9kg Bag"
   category: ProductCategory;
   hsnCode: string; // e.g. "1006" or "80000000"
-  bagWeightKg: number; // e.g. 9, 25, 50
-  unit: 'BAG' | 'KG';
+  bagWeightKg: number; // Normalized weight in kg (e.g. 0.5 for 500g, 25 for 25kg)
+  bagWeightValue?: number; // Display weight in bagWeightUnit (e.g. 500 for 500g, 25 for 25kg)
+  bagWeightUnit?: WeightUnit; // 'kg' | 'g'
+  unit: ProductUnit;
   defaultRate: number; // Default price per unit
   taxRatePercent: number; // e.g. 5 or 0
   isActive: boolean;
@@ -219,7 +225,9 @@ export interface CreateProductDto {
   category: ProductCategory;
   hsnCode: string;
   bagWeightKg: number;
-  unit: 'BAG' | 'KG';
+  bagWeightValue?: number;
+  bagWeightUnit?: WeightUnit;
+  unit: ProductUnit;
   defaultRate: number;
   taxRatePercent?: number;
 }
@@ -501,10 +509,47 @@ export interface IBillInvoice {
   items: IBillInvoiceItem[];
   subTotal: number;
   totalAmount: number;
+  paidAmount: number;
+  settlementDiscount?: number;
+  balanceAmount: number;
+  paymentStatus: PaymentStatus;
   notes?: string;
   createdBy?: string;
   createdAt?: string | Date;
   updatedAt?: string | Date;
+}
+
+export interface IBillPaymentReceipt {
+  id: string;
+  receiptNumber: string; // e.g. "BREC-0001"
+  billInvoiceId?: string;
+  customerId?: string;
+  customerName?: string;
+  amount: number;
+  discountGiven: number;
+  paymentDate: string | Date;
+  paymentMode: PaymentMode;
+  transactionReference?: string;
+  notes?: string;
+  recordedBy?: string;
+  createdAt?: string | Date;
+}
+
+export interface IBillLumpSumAllocationItem {
+  billInvoiceId: string;
+  billNumber: string;
+  allocatedAmount: number;
+  discountAmount?: number;
+  previousBalance: number;
+  newBalance: number;
+  status: PaymentStatus;
+}
+
+export interface IBillLumpSumAllocationResult {
+  receipt: IBillPaymentReceipt;
+  allocations: IBillLumpSumAllocationItem[];
+  totalDiscountsApplied: number;
+  unallocatedAdvance: number;
 }
 
 export interface CreateBillInvoiceDto {
@@ -590,6 +635,45 @@ export function getStateCodeFromName(stateName?: string): string {
   }
   return '';
 }
+
+export function getProductDisplayWeight(product: {
+  bagWeightKg?: number;
+  bagWeightValue?: number;
+  bagWeightUnit?: WeightUnit;
+}): number {
+  const unit: WeightUnit = product.bagWeightUnit === 'g' ? 'g' : 'kg';
+  if (typeof product.bagWeightValue === 'number' && !isNaN(product.bagWeightValue) && product.bagWeightValue > 0) {
+    return product.bagWeightValue;
+  }
+  const kg = Number(product.bagWeightKg ?? 25);
+  if (unit === 'g') {
+    return Number((kg * 1000).toFixed(3));
+  }
+  return kg;
+}
+
+export function formatProductBagUom(product: {
+  bagWeightKg?: number;
+  bagWeightValue?: number;
+  bagWeightUnit?: WeightUnit;
+}): string {
+  const unit: WeightUnit = product.bagWeightUnit === 'g' ? 'g' : 'kg';
+  const weight = getProductDisplayWeight(product);
+  return `${weight}${unit}`;
+}
+
+export type OpeningBalanceType = 'DR' | 'CR';
+
+export function toSignedOpeningBalance(
+  amount: unknown,
+  type: OpeningBalanceType = 'DR',
+): number {
+  const num = Number(amount);
+  if (isNaN(num) || num === 0) return 0;
+  const abs = Math.abs(Number(num.toFixed(2)));
+  return type === 'CR' ? -abs : abs;
+}
+
 
 
 

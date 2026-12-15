@@ -1,6 +1,10 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes } from 'mongoose';
-import type { IBillInvoiceItem, IBillInvoiceCustomerSnapshot } from '@rice-mill-project/shared-types';
+import {
+  PaymentStatus,
+  type IBillInvoiceItem,
+  type IBillInvoiceCustomerSnapshot,
+} from '@rice-mill-project/shared-types';
 
 export type BillInvoiceDocument = HydratedDocument<BillInvoice>;
 
@@ -36,7 +40,7 @@ export class BillInvoice {
   @Prop({ type: String, required: false, uppercase: true, trim: true })
   vehicleNumber?: string;
 
-  @Prop({ type: SchemaTypes.ObjectId, ref: 'Customer', required: false, index: true })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'BillCustomer', required: false, index: true })
   customerId?: string;
 
   @Prop({ type: SchemaTypes.Mixed, required: true })
@@ -61,6 +65,24 @@ export class BillInvoice {
 
   @Prop({ type: Number, required: true, default: 0 })
   totalAmount!: number;
+
+  @Prop({ type: Number, required: true, default: 0 })
+  paidAmount!: number;
+
+  @Prop({ type: Number, required: true, default: 0 })
+  settlementDiscount!: number;
+
+  @Prop({ type: Number, required: true, default: 0 })
+  balanceAmount!: number;
+
+  @Prop({
+    type: String,
+    enum: Object.values(PaymentStatus),
+    required: true,
+    default: PaymentStatus.UNPAID,
+    index: true,
+  })
+  paymentStatus!: PaymentStatus;
 
   @Prop({ type: String, required: false })
   notes?: string;

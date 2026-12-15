@@ -44,6 +44,10 @@ import {
   UserRole,
   getStateCodeFromName,
   getStateNameFromCode,
+  getProductDisplayWeight,
+  formatProductBagUom,
+  WeightUnit,
+  toSignedOpeningBalance,
 } from '@rice-mill-project/shared-types';
 import { convertNumberToIndianWords } from '../../core/utils/number-to-words.util';
 
@@ -149,8 +153,10 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       const qty = item?.qty ? Number(item.qty) : 0;
       const rate = item?.rate ? Number(item.rate) : 0;
       const unit = item?.unit || 'Bag';
-      const rawUom = item?.uom ? String(item.uom).trim() : '';
-      const uomDisplay = unit === 'Kg' ? '—' : (rawUom ? (rawUom.toLowerCase().endsWith('kg') ? rawUom : `${rawUom}kg`) : '');
+      const isLoose = unit === 'Kg' || unit === 'g';
+      const uomDisplay = isLoose
+        ? '—'
+        : this.formatUomWithUnit(item?.uom, item?.uomUnit, unit);
       return {
         description: item?.description || '',
         hsnCode: item?.hsnCode || '',
@@ -312,6 +318,8 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       state: ['', [Validators.required]],
       stateCode: ['', [Validators.required]],
       pincode: ['', [Validators.required, Validators.pattern(/^\d{6}$/)]],
+      openingBalanceAmount: [0, [Validators.min(0)]],
+      openingBalanceType: ['DR'],
       notes: [''],
     });
 
@@ -354,28 +362,50 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     let cleanDesc = item?.description ?? '';
     let autoUom = item?.uom ?? '';
 
-    // If legacy description has embedded weight like "- 25kg Bag" and no uom is provided:
+    // If legacy description has embedded weight like "- 25kg Bag" or "- 500g Bag" and no uom is provided:
     if (!autoUom && cleanDesc) {
-      const match = cleanDesc.match(/(?:-\s*|\()(\d+\s*kg)(?:\s*bag)?\)?/i);
+      const match = cleanDesc.match(/(?:-\s*|\()(\d+(?:\.\d+)?\s*(?:kg|g))(?:\s*bag)?\)?/i);
       if (match) {
         autoUom = match[1].replace(/\s+/g, '').toLowerCase();
-        cleanDesc = cleanDesc.replace(/\s*-\s*\d+\s*kg(?:\s*bag)?/i, '').replace(/\s*\(\d+\s*kg(?:\s*bag)?\)/i, '').trim();
+        cleanDesc = cleanDesc
+          .replace(/\s*-\s*\d+(?:\.\d+)?\s*(?:kg|g)(?:\s*bag)?/i, '')
+          .replace(/\s*\(\d+(?:\.\d+)?\s*(?:kg|g)(?:\s*bag)?\)/i, '')
+          .trim();
       }
     }
 
-    const unitVal = item?.unit === 'Qtl' || item?.unit === 'QUINTAL' ? 'Kg' : (item?.unit || 'Bag');
-    const formUom = unitVal === 'Kg' ? '' : (autoUom ? autoUom.replace(/kg$/i, '').trim() : '');
+    const rawUnit = item?.unit || 'Bag';
+    const unitVal =
+      rawUnit === 'Qtl' || rawUnit === 'QUINTAL' || rawUnit === 'KG'
+        ? 'Kg'
+        : rawUnit === 'G'
+        ? 'g'
+        : rawUnit === 'BAG'
+        ? 'Bag'
+        : rawUnit;
+    const isLoose = unitVal === 'Kg' || unitVal === 'g';
+
+    let uomUnitVal: WeightUnit = unitVal === 'g' ? 'g' : 'kg';
+    if (!isLoose && autoUom) {
+      if (/kg$/i.test(autoUom.trim())) {
+        uomUnitVal = 'kg';
+      } else if (/g$/i.test(autoUom.trim())) {
+        uomUnitVal = 'g';
+      }
+    }
+    const formUom = isLoose ? '' : (autoUom ? autoUom.replace(/(?:kg|g)$/i, '').trim() : '');
 
     const group = this.fb.group({
       description: [cleanDesc, [Validators.required]],
       hsnCode: [item?.hsnCode ?? '', [Validators.required]],
       uom: [formUom],
+      uomUnit: [{ value: uomUnitVal, disabled: isLoose }],
       qty: [item?.qty !== undefined && item?.qty !== '' ? item.qty : '', [Validators.required, Validators.min(1)]],
       unit: [unitVal, [Validators.required]],
       rate: [item?.rate !== undefined && item?.rate !== '' ? item.rate : '', [Validators.required, Validators.min(0)]],
     });
     this.itemsFormArray.push(group);
-    this.formValue.set(this.invoiceForm.value);
+    this.formValue.set(this.invoiceForm.getRawValue());
   }
 
   removeItemRow(index: number): void {
@@ -397,29 +427,69 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     if (prod) {
       const row = this.itemsFormArray.at(index);
       const cleanName = prod.name
-        .replace(/\s*-\s*\d+\s*kg(?:\s*bag)?/i, '')
-        .replace(/\s*\(\d+\s*kg(?:\s*bag)?\)/i, '')
+        .replace(/\s*-\s*\d+(?:\.\d+)?\s*(?:kg|g)(?:\s*bag)?/i, '')
+        .replace(/\s*\(\d+(?:\.\d+)?\s*(?:kg|g)(?:\s*bag)?\)/i, '')
         .trim();
-      const bagUom = prod.bagWeightKg ? String(prod.bagWeightKg).replace(/kg$/i, '').trim() : '';
-      const unit = prod.unit === 'BAG' ? 'Bag' : (prod.unit === 'KG' ? 'Kg' : 'Bag');
+      const unit = prod.unit === 'KG' ? 'Kg' : prod.unit === 'G' ? 'g' : 'Bag';
+      const weightUnit: WeightUnit =
+        unit === 'g' ? 'g' : unit === 'Kg' ? 'kg' : prod.bagWeightUnit === 'g' ? 'g' : 'kg';
+      const displayWeight =
+        unit === 'Bag'
+          ? getProductDisplayWeight({
+              bagWeightKg: prod.bagWeightKg,
+              bagWeightValue: prod.bagWeightValue,
+              bagWeightUnit: weightUnit,
+            })
+          : 0;
+      const uomUnitCtrl = row.get('uomUnit');
+      if (unit === 'Bag') {
+        uomUnitCtrl?.enable({ emitEvent: false });
+      } else {
+        uomUnitCtrl?.disable({ emitEvent: false });
+      }
 
       row.patchValue({
         description: cleanName || prod.name,
         hsnCode: prod.hsnCode,
-        uom: unit === 'Bag' ? bagUom : '',
+        uom: unit === 'Bag' && displayWeight > 0 ? String(displayWeight) : '',
+        uomUnit: weightUnit,
         rate: prod.defaultRate,
-        unit: unit,
+        unit,
       });
-      this.formValue.set(this.invoiceForm.value);
+      this.formValue.set(this.invoiceForm.getRawValue());
     }
+  }
+
+  getProductPresetUom(product: IProduct): string {
+    if (product.unit === 'KG') return 'Loose (kg)';
+    if (product.unit === 'G') return 'Loose (g)';
+    return formatProductBagUom(product);
   }
 
   onItemUnitChange(index: number): void {
     const row = this.itemsFormArray.at(index);
-    if (row.get('unit')?.value === 'Kg') {
-      row.patchValue({ uom: '' });
+    const unit = row.get('unit')?.value;
+    const uomUnitCtrl = row.get('uomUnit');
+    if (unit === 'Kg' || unit === 'g') {
+      row.patchValue({ uom: '', uomUnit: unit === 'g' ? 'g' : 'kg' });
+      uomUnitCtrl?.disable({ emitEvent: false });
+    } else {
+      uomUnitCtrl?.enable({ emitEvent: false });
     }
-    this.formValue.set(this.invoiceForm.value);
+    this.formValue.set(this.invoiceForm.getRawValue());
+  }
+
+  isRowLooseUnit(index: number): boolean {
+    const unit = this.itemsFormArray.at(index)?.get('unit')?.value;
+    return unit === 'Kg' || unit === 'g';
+  }
+
+  private formatUomWithUnit(rawUom: unknown, uomUnit: unknown, unit: string): string {
+    if (unit === 'Kg' || unit === 'g') return '';
+    const trimmed = rawUom !== null && rawUom !== undefined ? String(rawUom).trim() : '';
+    if (!trimmed) return '';
+    if (/(?:kg|g)$/i.test(trimmed)) return trimmed;
+    return `${trimmed}${uomUnit === 'g' ? 'g' : 'kg'}`;
   }
 
   private loadCatalogData(): void {
@@ -534,6 +604,8 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       state: defaultState,
       stateCode: defaultCode,
       pincode: '',
+      openingBalanceAmount: 0,
+      openingBalanceType: 'DR',
       notes: '',
     });
     this.customersService.getNextCustomerCode().subscribe({
@@ -570,6 +642,7 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
         stateCode: val.stateCode,
         pincode: val.pincode,
       },
+      openingBalance: toSignedOpeningBalance(val.openingBalanceAmount, val.openingBalanceType),
       notes: val.notes || undefined,
     };
 
@@ -610,8 +683,7 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     const formRaw = this.invoiceForm.getRawValue();
     const val = this.invoiceForm.value;
     const items = (formRaw.items || []).map((it: any) => {
-      const rawUom = it.uom ? String(it.uom).trim() : '';
-      const cleanUom = it.unit === 'Kg' ? '' : (rawUom ? (rawUom.toLowerCase().endsWith('kg') ? rawUom : `${rawUom}kg`) : '');
+      const cleanUom = this.formatUomWithUnit(it.uom, it.uomUnit, it.unit);
       return {
         description: it.description,
         hsnCode: it.hsnCode,

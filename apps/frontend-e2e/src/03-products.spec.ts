@@ -174,5 +174,89 @@ test.describe('03: Products Catalog Management', () => {
     await firstRow.click();
     await expect(page.locator('.modal-backdrop')).not.toBeVisible();
   });
+
+  test('TC-PROD-07: Add product with grams unit and verify reflection in GST Invoices & Bill Invoices', async ({ page }) => {
+    await page.waitForSelector('tbody tr');
+    await page.locator('#btn-add-product').click();
+
+    const modal = page.locator('.modal-container');
+    await expect(modal).toBeVisible();
+
+    const suffix = Date.now().toString().slice(-4);
+    const gramsProductName = `QA Murmura Pouch ${suffix}`;
+
+    // Verify loose Grams option updates pricing basis and disables bag weight
+    await modal.locator('select[formcontrolname="unit"]').selectOption('G');
+    await expect(modal.locator('.pricing-basis-tag')).toContainText('Basis: ₹ per g');
+    await expect(modal.locator('select[formcontrolname="bagWeightUnit"]')).toHaveValue('g');
+    await expect(modal.locator('select[formcontrolname="bagWeightUnit"]')).toBeDisabled();
+
+    // Switch back to Bag and configure 500 g package weight
+    await modal.locator('select[formcontrolname="unit"]').selectOption('BAG');
+    await expect(modal.locator('.pricing-basis-tag')).toContainText('Basis: ₹ per Bag');
+    await modal.locator('input[formcontrolname="name"]').fill(gramsProductName);
+    await modal.locator('input[formcontrolname="bagWeightKg"]').fill('500');
+    await modal.locator('select[formcontrolname="bagWeightUnit"]').selectOption('g');
+    await modal.locator('input[formcontrolname="defaultRate"]').fill('65');
+    await modal.locator('select[formcontrolname="taxRatePercent"]').selectOption('5');
+
+    await modal.locator('button[type="submit"]').click();
+    await expect(modal).not.toBeVisible({ timeout: 10000 });
+
+    // Verify product appears in catalog table with "500 g / bag"
+    const searchInput = page.locator('#product-search-input');
+    await searchInput.fill(gramsProductName);
+    await page.waitForTimeout(400);
+
+    const productRow = page.locator(`tr:has-text("${gramsProductName}")`);
+    await expect(productRow).toBeVisible();
+    await expect(productRow).toContainText('500 g / bag');
+    await expect(productRow).toContainText('₹65.00');
+    await expect(productRow).toContainText('/ bag');
+
+    // Re-open Edit modal to verify persistence of 500 + g
+    await productRow.locator('.btn-action-edit').click();
+    await expect(modal).toBeVisible();
+    await expect(modal.locator('input[formcontrolname="bagWeightKg"]')).toHaveValue('500');
+    await expect(modal.locator('select[formcontrolname="bagWeightUnit"]')).toHaveValue('g');
+    await modal.locator('.btn-modal-close').click();
+    await expect(modal).not.toBeVisible();
+
+    // Verify reflection in GST Invoice creation (/invoices/new)
+    await page.goto('/invoices/new');
+    await page.waitForLoadState('domcontentloaded');
+
+    const presetSelect = page.locator('.item-form-row').first().locator('select.form-select-sm');
+    const optionLocator = presetSelect.locator('option', { hasText: gramsProductName });
+    await expect(optionLocator).toHaveCount(1, { timeout: 10000 });
+    await expect(optionLocator).toHaveAttribute('value', /.+/);
+    const optionVal = (await optionLocator.getAttribute('value')) || '';
+    await presetSelect.selectOption(optionVal);
+
+    const firstItemRow = page.locator('.item-form-row').first();
+    await expect(firstItemRow.locator('select[formcontrolname="unit"]')).toHaveValue('Bag');
+    await expect(firstItemRow.locator('input[formcontrolname="uom"]')).toHaveValue('500');
+    await expect(firstItemRow.locator('select[formcontrolname="uomUnit"]')).toHaveValue('g');
+    await expect(page.locator('.bill-items-table tbody tr').first().locator('.col-uom')).toContainText('500g');
+
+    // Verify reflection in Bill Invoice creation (/bill-invoices/create)
+    await page.goto('/bill-invoices/create');
+    await page.waitForLoadState('domcontentloaded');
+
+    await page.locator('.btn-open-prod-picker').first().click();
+    const pickerSearch = page.locator('.picker-search-input');
+    await expect(pickerSearch).toBeVisible();
+    await pickerSearch.fill(gramsProductName);
+
+    const pickerItem = page.locator('.picker-product-item', { hasText: gramsProductName }).first();
+    await expect(pickerItem).toBeVisible();
+    await expect(pickerItem).toContainText('500g');
+    await pickerItem.click();
+
+    const billFirstRow = page.locator('.items-edit-table tbody tr').first();
+    await expect(billFirstRow.locator('input.desc-input')).toHaveValue(`${gramsProductName} (500g)`);
+    await expect(billFirstRow.locator('select')).toHaveValue('Bag');
+    await expect(page.locator('.sample-bill-preview-sheet .sample-table tbody tr').first()).toContainText(`${gramsProductName} (500g)`);
+  });
 });
 

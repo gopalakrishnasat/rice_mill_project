@@ -264,12 +264,6 @@
                 <td>
                   <div class="item-desc-cell-layout product-picker-dropdown-wrapper">
                     <div class="desc-input-with-picker-btn">
-                      <input
-                        type="text"
-                        class="form-control desc-input"
-                        placeholder="Item description (e.g. Murmura)"
-                        [(ngModel)]="item.description"
-                      />
                       <button
                         type="button"
                         class="btn-open-prod-picker"
@@ -278,6 +272,12 @@
                       >
                         📦 DB Catalog ▾
                       </button>
+                      <input
+                        type="text"
+                        class="form-control desc-input"
+                        placeholder="Item description (e.g. Murmura)"
+                        [(ngModel)]="item.description"
+                      />
                     </div>
 
                     <!-- Searchable Product Picker Dropdown -->
@@ -317,10 +317,10 @@
                         >
                           <div class="prod-item-info">
                             <span class="prod-code-tag">{{ p.productCode }}</span>
-                            <strong class="prod-title">{{ p.name }}</strong>
+                            <strong class="prod-title">{{ p.name }} ({{ getProductPickerWeightBadge(p) }})</strong>
                           </div>
                           <div class="prod-item-rate">
-                            <span class="rate-badge">₹{{ p.defaultRate }}/{{ p.unit }}</span>
+                            <span class="rate-badge">₹{{ p.defaultRate }}/{{ getProductPickerUnitLabel(p) }}</span>
                           </div>
                         </div>
 
@@ -346,6 +346,7 @@
                   <select class="form-control" [(ngModel)]="item.unit">
                     <option value="Bag">Bag</option>
                     <option value="Kg">Kg</option>
+                    <option value="g">g</option>
                     <option value="Qtl">Qtl</option>
                     <option value="Pcs">Pcs</option>
                     <option value="Box">Box</option>

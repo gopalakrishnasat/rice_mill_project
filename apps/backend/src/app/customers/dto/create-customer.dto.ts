@@ -3,6 +3,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsEmail,
+  IsNumber,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -73,13 +74,15 @@ export class CreateCustomerDto {
   @IsOptional()
   shippingAddress?: CustomerAddressDto;
 
-  // @IsNumber()
-  // @IsOptional()
-  // creditLimit?: number;
+  @IsNumber()
+  @IsOptional()
+  @Type(() => Number)
+  creditLimit?: number;
 
-  // @IsNumber()
-  // @IsOptional()
-  // openingBalance?: number;
+  @IsNumber()
+  @IsOptional()
+  @Type(() => Number)
+  openingBalance?: number;
 
   @IsString()
   @IsOptional()

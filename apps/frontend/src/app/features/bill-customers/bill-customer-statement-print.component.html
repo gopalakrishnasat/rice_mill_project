@@ -1,0 +1,287 @@
+<div class="statement-print-page">
+  <!-- Screen Control Bar (Hidden during Print) -->
+  <div class="print-control-bar no-print">
+    <div class="control-left">
+      <button type="button" class="btn-back" (click)="goBack()">
+        <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.5" fill="none">
+          <polyline points="15 18 9 12 15 6"></polyline>
+        </svg>
+        <span>Back to Bill Buyer Profile</span>
+      </button>
+
+      <div class="doc-title-badge">
+        <span>Bill Statement: <strong>{{ customer()?.companyName }}</strong></span>
+      </div>
+    </div>
+
+    <div class="control-filters">
+      <div class="preset-buttons">
+        <button type="button" class="btn-filter-preset" [class.active]="activePreset() === 'THIS_FY'" (click)="applyPreset('THIS_FY')">Current FY</button>
+        <button type="button" class="btn-filter-preset" [class.active]="activePreset() === 'PREV_FY'" (click)="applyPreset('PREV_FY')">Prev FY</button>
+        <button type="button" class="btn-filter-preset" [class.active]="activePreset() === 'THIS_MONTH'" (click)="applyPreset('THIS_MONTH')">This Month</button>
+        <button type="button" class="btn-filter-preset" [class.active]="activePreset() === 'LAST_3_MONTHS'" (click)="applyPreset('LAST_3_MONTHS')">Last 3M</button>
+        <button type="button" class="btn-filter-preset" [class.active]="activePreset() === 'ALL_TIME'" (click)="applyPreset('ALL_TIME')">All Time</button>
+      </div>
+
+      <div class="date-inputs-inline">
+        <label>From: <input type="date" [ngModel]="startDate()" (ngModelChange)="startDate.set($event); onCustomDateChange()" /></label>
+        <label>To: <input type="date" [ngModel]="endDate()" (ngModelChange)="endDate.set($event); onCustomDateChange()" /></label>
+      </div>
+    </div>
+
+    <div class="control-actions">
+      <a [href]="downloadUrl()" [download]="downloadFilename()" class="btn-download-pdf" id="btn-download-bill-stmt-pdf" (click)="onDownloadClick($event)">
+        <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7 10 12 15 17 10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+        <span>Download PDF</span>
+      </a>
+
+      <button type="button" class="btn-print-action" (click)="triggerPrint()" id="btn-print-bill-stmt-action">
+        <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none">
+          <polyline points="6 9 6 2 18 2 18 9"></polyline>
+          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"></path>
+          <rect x="6" y="14" width="12" height="8"></rect>
+        </svg>
+        <span>Print Statement</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Loading State -->
+  <div class="print-loading-state" *ngIf="isLoading()">
+    <div class="spinner-lg"></div>
+    <p>Loading Bill Khata Statement...</p>
+  </div>
+
+  <!-- Printable Statement Document Sheet -->
+  <div class="statement-sheet-wrapper" *ngIf="!isLoading() && customer()">
+    <div class="statement-sheet">
+      <!-- Devotional Header -->
+      <div class="devotional-header">
+        <span>{{ company()?.devotionalHeaders?.left || '|| Perantal Mata Prasanna ||' }}</span>
+        <span>{{ company()?.devotionalHeaders?.center || '|| Shree Ganeshay Namah ||' }}</span>
+        <span>{{ company()?.devotionalHeaders?.right || '|| Shree Mukatai Prasanna ||' }}</span>
+      </div>
+
+      <!-- Mill Brand Header -->
+      <div class="statement-mill-header">
+        <div class="mill-logo-brand">
+          <div class="brand-monogram">
+            <span>{{ company()?.millName ? company()?.millName?.charAt(0) : 'SLR' }}</span>
+          </div>
+          <div class="brand-details">
+            <h1 class="mill-name">{{ company()?.millName || 'SHREE LAXMINARAYANA RICE MILL' }}</h1>
+            <p class="mill-tagline">{{ company()?.tagline || 'Producers, Processors & Wholesalers of Premium Quality Rice' }}</p>
+            <p class="mill-address">
+              {{ company()?.address?.street || '' }},
+              {{ company()?.address?.taluka ? company()?.address?.taluka + ',' : '' }}
+              {{ company()?.address?.district || '' }} —
+              {{ company()?.address?.pincode || '' }}, {{ company()?.address?.state || '' }}, India
+            </p>
+            <div class="mill-contact-row">
+              <span><strong>Phone:</strong> +91 {{ company()?.mobile || '' }}</span>
+              <span class="sep" *ngIf="company()?.email">•</span>
+              <span *ngIf="company()?.email"><strong>Email:</strong> {{ company()?.email }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Banner -->
+      <div class="statement-banner">
+        <div class="banner-title-box">
+          <h2 class="banner-title">BILL ACCOUNT STATEMENT / KHATA PASSBOOK</h2>
+          <span class="banner-sub">Non-GST Bill Invoices &amp; Payment Receipts Ledger</span>
+        </div>
+        <div class="banner-period-badge">
+          <span class="period-label">Statement Period</span>
+          <strong class="period-val">{{ startDate() | date:'dd MMM yyyy' }} to {{ endDate() | date:'dd MMM yyyy' }}</strong>
+        </div>
+      </div>
+
+      <!-- Info Grid -->
+      <div class="statement-info-grid">
+        <div class="info-card customer-info-card">
+          <div class="card-header-bar">
+            <span>ACCOUNT HOLDER / BUYER DETAILS</span>
+          </div>
+          <div class="card-body">
+            <h3 class="customer-firm-name">{{ customer()?.companyName }}</h3>
+            <div class="info-rows">
+              <div class="info-row" *ngIf="customer()?.customerCode">
+                <span class="row-label">Buyer ID:</span>
+                <strong class="row-value customer-code-text">{{ customer()?.customerCode }}</strong>
+              </div>
+              <div class="info-row" *ngIf="customer()?.contactPerson">
+                <span class="row-label">Contact Person:</span>
+                <span class="row-value">{{ customer()?.contactPerson }}</span>
+              </div>
+              <div class="info-row">
+                <span class="row-label">Mobile:</span>
+                <span class="row-value">{{ customer()?.mobile }}</span>
+              </div>
+              <div class="info-row address-row">
+                <span class="row-label">Billing Address:</span>
+                <span class="row-value">
+                  {{ customer()?.billingAddress?.line1 }}
+                  <span *ngIf="customer()?.billingAddress?.line2">, {{ customer()?.billingAddress?.line2 }}</span>,
+                  {{ customer()?.billingAddress?.city }} - {{ customer()?.billingAddress?.pincode }},
+                  {{ customer()?.billingAddress?.state }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="info-card statement-meta-card">
+          <div class="card-header-bar">
+            <span>STATEMENT PARTICULARS</span>
+          </div>
+          <div class="card-body">
+            <div class="info-rows">
+              <div class="info-row">
+                <span class="row-label">Statement Period:</span>
+                <strong class="row-value">{{ startDate() | date:'dd-MMM-yyyy' }} to {{ endDate() | date:'dd-MMM-yyyy' }}</strong>
+              </div>
+              <div class="info-row">
+                <span class="row-label">Generated On:</span>
+                <span class="row-value">{{ printGeneratedAt() | date:'dd MMM yyyy, hh:mm a' }} IST</span>
+              </div>
+              <div class="info-row">
+                <span class="row-label">Currency:</span>
+                <span class="row-value">Indian Rupee (INR ₹)</span>
+              </div>
+              <div class="info-row">
+                <span class="row-label">Account Status:</span>
+                <span class="row-value status-active">{{ customer()?.isActive ? 'Active' : 'Inactive' }}</span>
+              </div>
+              <div class="info-row">
+                <span class="row-label">Bill Invoices in Period:</span>
+                <span class="row-value">{{ statementData().debitCount }} Bills</span>
+              </div>
+              <div class="info-row">
+                <span class="row-label">Payment Receipts in Period:</span>
+                <span class="row-value">{{ statementData().creditCount }} Receipts</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Financial Summary Bar -->
+      <div class="bank-statement-summary-bar">
+        <div class="summary-stat-cell">
+          <span class="stat-title">Opening Balance b/f</span>
+          <strong class="stat-amount">
+            ₹{{ (openingBalance() < 0 ? -openingBalance() : openingBalance()) | number:'1.2-2' }}{{ openingBalance() < 0 ? ' Cr' : (openingBalance() > 0 ? ' Dr' : '') }}
+          </strong>
+          <span class="stat-note">As of {{ startDate() | date:'dd MMM yyyy' }}</span>
+        </div>
+        <div class="summary-stat-cell debit-cell">
+          <span class="stat-title">Total Debits (Billed) (+)</span>
+          <strong class="stat-amount">₹{{ statementData().totalDebit | number:'1.2-2' }}</strong>
+          <span class="stat-note">{{ statementData().debitCount }} Bills</span>
+        </div>
+        <div class="summary-stat-cell credit-cell">
+          <span class="stat-title">Total Credits (Paid) (-)</span>
+          <strong class="stat-amount">₹{{ statementData().totalCredit | number:'1.2-2' }}</strong>
+          <span class="stat-note">{{ statementData().creditCount }} Receipts</span>
+        </div>
+        <div class="summary-stat-cell closing-cell">
+          <span class="stat-title">Closing Net Balance (=)</span>
+          <strong class="stat-amount" [class.receivable]="statementData().closingBalance > 0" [class.advance]="statementData().closingBalance < 0">
+            ₹{{ (statementData().closingBalance < 0 ? -statementData().closingBalance : statementData().closingBalance) | number:'1.2-2' }}
+          </strong>
+          <span class="stat-note">
+            {{ statementData().closingBalance > 0 ? 'Dr (Receivable from Buyer)' : (statementData().closingBalance < 0 ? 'Cr (Advance Paid)' : 'Nil Balance') }}
+          </span>
+        </div>
+      </div>
+
+      <!-- Ledger Table -->
+      <div class="statement-table-section">
+        <table class="statement-ledger-table">
+          <thead>
+            <tr>
+              <th class="col-date">Date</th>
+              <th class="col-ref">Voucher / Ref #</th>
+              <th class="col-desc">Particulars / Narration</th>
+              <th class="col-type">Type</th>
+              <th class="col-num">Debit (₹)</th>
+              <th class="col-num">Credit (₹)</th>
+              <th class="col-num">Balance (₹)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="row-opening-balance">
+              <td class="col-date">{{ startDate() | date:'dd MMM yyyy' }}</td>
+              <td class="col-ref">B/F</td>
+              <td class="col-desc">
+                <strong>Opening Balance Brought Forward</strong>
+                <span class="sub-narration">Balance carried over from prior statement period</span>
+              </td>
+              <td class="col-type"><span class="type-pill pill-opening">OPENING</span></td>
+              <td class="col-num">—</td>
+              <td class="col-num">—</td>
+              <td class="col-num balance-val">
+                <strong>₹{{ (openingBalance() < 0 ? -openingBalance() : openingBalance()) | number:'1.2-2' }}</strong>
+                <span class="balance-tag">{{ openingBalance() >= 0 ? 'Dr' : 'Cr' }}</span>
+              </td>
+            </tr>
+
+            <tr *ngFor="let item of statementData().entries" [class.row-payment]="item.type === 'PAYMENT'">
+              <td class="col-date">{{ item.date | date:'dd MMM yyyy' }}</td>
+              <td class="col-ref"><span class="ref-badge">{{ item.referenceNo }}</span></td>
+              <td class="col-desc"><span class="main-desc">{{ item.description }}</span></td>
+              <td class="col-type">
+                <span class="type-pill" [ngClass]="'pill-' + item.type.toLowerCase()">{{ item.type }}</span>
+              </td>
+              <td class="col-num debit-col">{{ item.debit > 0 ? ('₹' + (item.debit | number:'1.2-2')) : '—' }}</td>
+              <td class="col-num credit-col">{{ item.credit > 0 ? ('₹' + (item.credit | number:'1.2-2')) : '—' }}</td>
+              <td class="col-num balance-val">
+                <strong>₹{{ (item.statementRunningBalance < 0 ? -item.statementRunningBalance : item.statementRunningBalance) | number:'1.2-2' }}</strong>
+                <span class="balance-tag">{{ item.statementRunningBalance >= 0 ? 'Dr' : 'Cr' }}</span>
+              </td>
+            </tr>
+
+            <tr *ngIf="statementData().entries.length === 0" class="row-empty">
+              <td colspan="7">
+                No transactions recorded within the selected period ({{ startDate() | date:'dd MMM yyyy' }} to {{ endDate() | date:'dd MMM yyyy' }}).
+              </td>
+            </tr>
+          </tbody>
+
+          <tfoot>
+            <tr class="row-period-totals">
+              <td colspan="4" class="totals-label"><strong>Total Transactions in Selected Period</strong></td>
+              <td class="col-num debit-total"><strong>₹{{ statementData().totalDebit | number:'1.2-2' }}</strong></td>
+              <td class="col-num credit-total"><strong>₹{{ statementData().totalCredit | number:'1.2-2' }}</strong></td>
+              <td class="col-num balance-total">
+                <strong>₹{{ (statementData().closingBalance < 0 ? -statementData().closingBalance : statementData().closingBalance) | number:'1.2-2' }}</strong>
+                <span class="balance-tag">{{ statementData().closingBalance >= 0 ? 'Dr' : 'Cr' }}</span>
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+
+      <!-- Amount in Words -->
+      <div class="statement-words-box">
+        <span class="words-label">Net Closing Balance in Words:</span>
+        <strong class="words-text">{{ closingBalanceWords() }} ({{ statementData().closingBalance >= 0 ? 'Debit / Receivable' : 'Credit / Advance' }})</strong>
+      </div>
+
+      <div class="statement-end-delimiter">
+        <span>* * * END OF STATEMENT * * *</span>
+      </div>
+
+      <div class="document-print-footer">
+        <span>Page 1 of 1</span>
+        <span>Generated by {{ company()?.millName || 'Shree Laxminarayana Rice Mill' }} ERP on {{ printGeneratedAt() | date:'dd MMM yyyy, hh:mm a' }}</span>
+      </div>
+    </div>
+  </div>
+</div>

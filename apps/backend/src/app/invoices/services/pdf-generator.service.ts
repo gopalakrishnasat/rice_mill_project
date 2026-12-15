@@ -223,7 +223,7 @@ export class PdfGeneratorService {
           doc.moveTo(itemColX[i], rowY).lineTo(itemColX[i], rowY + rowH).lineWidth(1).stroke(BLACK);
         }
 
-        const uomDisplay = item.uom || (item.unit === 'Kg' ? '—' : '');
+        const uomDisplay = item.uom || (item.unit === 'Kg' || item.unit === 'g' ? '—' : '');
 
         doc
           .fillColor(BLACK)
@@ -537,10 +537,11 @@ export class PdfGeneratorService {
       const priorEntries = ledgerEntries.filter(
         (e) => new Date(e.date).getTime() < startMs,
       );
-      const openingBalance =
-        priorEntries.length > 0
-          ? priorEntries[priorEntries.length - 1].runningBalance
-          : customer?.openingBalance || 0;
+      const openingBalance = Number(
+        priorEntries
+          .reduce((sum, e) => sum + (e.debit || 0) - (e.credit || 0), 0)
+          .toFixed(2),
+      );
 
       const periodEntries = ledgerEntries.filter((e) => {
         const t = new Date(e.date).getTime();
@@ -925,7 +926,11 @@ export class PdfGeneratorService {
         .fontSize(9.5)
         .font('Helvetica-Bold')
         .fillColor(PRIMARY)
-        .text(`Rs. ${formatCurrency(openingBalance)}`, 34, sumY + 15);
+        .text(
+          `Rs. ${formatCurrency(Math.abs(openingBalance))}${openingBalance > 0 ? ' Dr' : openingBalance < 0 ? ' Cr' : ''}`,
+          34,
+          sumY + 15,
+        );
       doc
         .fontSize(6.2)
         .font('Helvetica')

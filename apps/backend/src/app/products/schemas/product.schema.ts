@@ -24,8 +24,14 @@ export class Product {
   @Prop({ type: Number, required: true, default: 25 })
   bagWeightKg!: number;
 
+  @Prop({ type: Number, required: false })
+  bagWeightValue?: number;
+
+  @Prop({ type: String, enum: ['kg', 'g'], required: false, default: 'kg' })
+  bagWeightUnit?: 'kg' | 'g';
+
   @Prop({ type: String, required: true, default: 'BAG' })
-  unit!: string; // "BAG", "QUINTAL", "KG"
+  unit!: string; // "BAG", "KG", "G"
 
   @Prop({ type: Number, required: true, default: 0 })
   defaultRate!: number;

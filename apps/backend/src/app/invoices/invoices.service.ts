@@ -361,9 +361,12 @@ export class InvoicesService {
       currentGstRate,
     );
 
-    if (totals.totalAmount < invoice.paidAmount) {
+    const existingDiscount = Number((invoice.settlementDiscount || 0).toFixed(2));
+    const settledSoFar = Number((invoice.paidAmount + existingDiscount).toFixed(2));
+
+    if (totals.totalAmount < settledSoFar) {
       throw new BadRequestException(
-        `Cannot reduce invoice total to ₹${totals.totalAmount} because ₹${invoice.paidAmount} has already been paid against this invoice.`,
+        `Cannot reduce invoice total to ₹${totals.totalAmount} because ₹${settledSoFar} has already been settled (paid/discounted) against this invoice.`,
       );
     }
 
@@ -381,11 +384,14 @@ export class InvoicesService {
     invoice.roundOff = totals.roundOff;
     invoice.totalAmount = totals.totalAmount;
     invoice.totalAmountWords = totals.totalAmountWords;
-    invoice.balanceAmount = Math.max(0, totals.totalAmount - invoice.paidAmount);
+    invoice.balanceAmount = Math.max(
+      0,
+      Number((totals.totalAmount - settledSoFar).toFixed(2)),
+    );
 
-    if (invoice.paidAmount >= invoice.totalAmount) {
+    if (settledSoFar > 0 && invoice.balanceAmount === 0) {
       invoice.paymentStatus = PaymentStatus.PAID;
-    } else if (invoice.paidAmount > 0) {
+    } else if (settledSoFar > 0) {
       invoice.paymentStatus = PaymentStatus.PARTIAL;
     } else {
       invoice.paymentStatus = PaymentStatus.UNPAID;
@@ -682,6 +688,8 @@ export class InvoicesService {
               return text;
             })
             .join(', ')
+        : (customer.currentBalance || 0) > 0
+        ? 'Payment toward Opening Balance / Account Receivable'
         : 'Advance deposit on account';
 
     const notes = dto.notes
@@ -760,17 +768,21 @@ export class InvoicesService {
 
     const entries: ICustomerLedgerEntry[] = [];
 
-    // Opening balance entry if applicable
-    if (customer.openingBalance > 0) {
+    // Opening balance entry (positive = Receivable Dr, negative = Advance Credit Cr)
+    const openBal = Number((customer.openingBalance || 0).toFixed(2));
+    if (openBal !== 0) {
       entries.push({
         id: 'OPENING',
         date: (customer as any).createdAt || new Date(),
         type: 'OPENING_BALANCE',
         referenceNo: 'OPEN-BAL',
-        description: 'Account Opening Balance',
-        debit: customer.openingBalance,
-        credit: 0,
-        runningBalance: customer.openingBalance,
+        description:
+          openBal > 0
+            ? 'Account Opening Balance (Receivable / Dr)'
+            : 'Account Opening Balance (Advance Credit / Cr)',
+        debit: openBal > 0 ? openBal : 0,
+        credit: openBal < 0 ? Math.abs(openBal) : 0,
+        runningBalance: openBal,
       });
     }
 
@@ -815,10 +827,12 @@ export class InvoicesService {
       }
     }
 
-    // Sort by date ascending
-    entries.sort(
-      (a, b) => new Date(a.date).getTime() - new Date(b.date).getTime(),
-    );
+    // Always keep OPENING_BALANCE first, then chronological ascending
+    entries.sort((a, b) => {
+      if (a.type === 'OPENING_BALANCE' && b.type !== 'OPENING_BALANCE') return -1;
+      if (b.type === 'OPENING_BALANCE' && a.type !== 'OPENING_BALANCE') return 1;
+      return new Date(a.date).getTime() - new Date(b.date).getTime();
+    });
 
     // Calculate running balance
     let current = 0;

@@ -13,7 +13,10 @@ test.describe('04: Customers & Khata Ledger Management', () => {
 
     // Metrics grid
     const metricCards = page.locator('.metric-card');
-    expect(await metricCards.count()).toBe(4);
+    expect(await metricCards.count()).toBe(5);
+    await expect(page.locator('.metrics-grid')).toContainText('Total Collected');
+    await expect(page.locator('.metrics-grid')).toContainText('Total Discount');
+    await expect(page.locator('.metrics-grid')).not.toContainText('Next Buyer Code');
 
     // Search and filter pills
     await expect(page.locator('#customer-search-input')).toBeVisible();
@@ -106,9 +109,10 @@ test.describe('04: Customers & Khata Ledger Management', () => {
     // Hero title
     await expect(page.locator('h1.firm-name-heading')).toContainText(firmName.replace(/View Profile →/i, '').trim());
 
-    // Metrics grid (Total Invoices, Revenue, Collected, Outstanding Due)
+    // Metrics grid (Total Invoices, Revenue, Collected, Total Discount, Outstanding Due)
     const metricCards = page.locator('.metric-card');
-    expect(await metricCards.count()).toBe(4);
+    expect(await metricCards.count()).toBe(5);
+    await expect(page.locator('.metrics-grid')).toContainText('Total Discount');
 
     // Action buttons
     await expect(page.locator('#btn-edit-buyer')).toBeVisible();
@@ -192,6 +196,65 @@ test.describe('04: Customers & Khata Ledger Management', () => {
 
     // 6. Customer Details Page: Statement print button should still be available
     await expect(page.locator('.btn-print-tab')).toBeVisible();
+  });
+
+  test('TC-CUST-07: Opening Balance supports Receivable (Dr) and Advance (Cr), edit by Admin, and 403 for Viewer', async ({ page, request }) => {
+    const suffix = Date.now().toString().slice(-4);
+    const firmName = `QA Opening Cust ${suffix}`;
+    await page.locator('#btn-add-customer').click();
+
+    const modal = page.locator('.modal-card');
+    await modal.locator('input[formcontrolname="companyName"]').fill(firmName);
+    await modal.locator('input[formcontrolname="mobile"]').fill(`97${suffix.padStart(8, '0')}`);
+    await modal.locator('input[formcontrolname="line1"]').fill('Plot 9, Market Yard');
+    await modal.locator('input[formcontrolname="city"]').fill('Pune');
+    await modal.locator('input[formcontrolname="state"]').fill('Maharashtra');
+    await modal.locator('input[formcontrolname="pincode"]').fill('411037');
+    await modal.locator('#input-cust-opening-balance').fill('25000');
+    await modal.locator('#select-cust-opening-type').selectOption('DR');
+
+    await modal.locator('button[type="submit"]').click();
+    await expect(modal).not.toBeVisible({ timeout: 10000 });
+
+    await page.locator('#customer-search-input').fill(firmName);
+    const row = page.locator('table.data-table tbody tr', { hasText: firmName }).first();
+    await expect(row).toContainText('25,000.00');
+    await row.locator('.firm-name-text').click();
+
+    await page.waitForURL(/\/customers\/[a-zA-Z0-9]+$/);
+    const customerId = page.url().split('/').pop()!;
+    await expect(page.locator('.card-due .metric-val')).toContainText('25,000.00');
+    await expect(page.locator('.ledger-table')).toContainText('OPEN-BAL');
+    await expect(page.locator('.ledger-table')).toContainText('25,000.00');
+
+    // Edit Opening Balance to Advance Credit (₹10,000 Cr)
+    await page.locator('#btn-edit-buyer').click();
+    await page.locator('#input-edit-cust-opening-balance').fill('10000');
+    await page.locator('#select-edit-cust-opening-type').selectOption('CR');
+    await page.locator('.modal-card button[type="submit"]').click();
+    await expect(page.locator('#input-edit-cust-opening-balance')).not.toBeVisible({ timeout: 10000 });
+
+    await expect(page.locator('.card-due .metric-val')).toContainText('10,000.00 Cr');
+    await expect(page.locator('.card-due .metric-chip')).toContainText('Advance Credit');
+    await expect(page.locator('.ledger-table')).toContainText('-10,000.00');
+
+    // Viewer cannot see edit button or call PUT /api/customers/:id
+    await page.evaluate(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+    await loginAs(page, TEST_USERS.viewer);
+    await page.goto(`/customers/${customerId}`);
+    await expect(page.locator('#btn-edit-buyer')).not.toBeVisible();
+
+    const viewerToken = await page.evaluate(
+      () => localStorage.getItem('rice_mill_token') || sessionStorage.getItem('rice_mill_token') || '',
+    );
+    const forbiddenRes = await request.put(`http://localhost:3000/api/customers/${customerId}`, {
+      headers: { Authorization: `Bearer ${viewerToken}` },
+      data: { openingBalance: 99999 },
+    });
+    expect(forbiddenRes.status()).toBe(403);
   });
 });
 
