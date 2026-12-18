@@ -49,17 +49,23 @@ export class InvoicesService {
     private readonly companyService: CompanyService,
   ) {}
 
+  private getIstYearMonth(date: Date = new Date()): { year: number; month: number } {
+    const validDate = isNaN(date.getTime()) ? new Date() : date;
+    // Shift UTC timestamp by +5:30 to evaluate Indian Financial Year (Apr 1 - Mar 31) in IST
+    const ist = new Date(validDate.getTime() + 5.5 * 60 * 60 * 1000);
+    return { year: ist.getUTCFullYear(), month: ist.getUTCMonth() };
+  }
+
   getFinancialYearPrefix(date: Date = new Date()): string {
-    const month = date.getMonth(); // 0 = Jan, 3 = April
-    const year = date.getFullYear();
+    const { year, month } = this.getIstYearMonth(date); // 0 = Jan, 3 = April
     const startYear = month >= 3 ? year : year - 1;
     const endYear = (startYear + 1) % 100;
     const startYearShort = startYear % 100;
-    return `MU${startYearShort}${endYear}-VC-`;
+    return `INV-${String(startYearShort).padStart(2, '0')}${String(endYear).padStart(2, '0')}-`;
   }
 
-  async getNextInvoiceNumber(): Promise<string> {
-    const prefix = this.getFinancialYearPrefix();
+  async getNextInvoiceNumber(date: Date = new Date()): Promise<string> {
+    const prefix = this.getFinancialYearPrefix(date);
     const regex = new RegExp(`^${prefix}(\\d+)$`, 'i');
 
     const invoices = await this.invoiceModel
@@ -197,7 +203,11 @@ export class InvoicesService {
       throw new NotFoundException('Customer record not found.');
     }
 
-    const invoiceNumber = dto.invoiceNumber || (await this.getNextInvoiceNumber());
+    const targetInvoiceDate = new Date(dto.invoiceDate);
+    const hasCustomNumber = Boolean(dto.invoiceNumber && dto.invoiceNumber.trim());
+    let invoiceNumber = hasCustomNumber
+      ? dto.invoiceNumber!.trim().toUpperCase()
+      : await this.getNextInvoiceNumber(targetInvoiceDate);
 
     const company = await this.companyService.getCompanyDetails();
     const millStateCode =
@@ -239,10 +249,10 @@ export class InvoicesService {
       ? company.termsAndConditions.join(' ')
       : `1. Goods once sold will not be taken back. 2. Interest @ 18% p.a. will be charged if bill is not paid on due date.${jurisdictionClause}`;
 
-    const newInvoice = new this.invoiceModel({
+    const invoicePayload = {
       invoiceNumber,
       invoiceType: dto.invoiceType,
-      invoiceDate: new Date(dto.invoiceDate),
+      invoiceDate: targetInvoiceDate,
       dueDate: dto.dueDate ? new Date(dto.dueDate) : undefined,
       customerId: customer._id.toString(),
       customerSnapshot: {
@@ -284,9 +294,32 @@ export class InvoicesService {
       terms,
       createdBy: actorUser?.id,
       issuedBy: actorUser?.name,
-    });
+    };
 
-    const saved = await newInvoice.save();
+    let saved: InvoiceDocument | null = null;
+    for (let attempt = 0; attempt < 5; attempt++) {
+      if (attempt > 0) {
+        if (hasCustomNumber) break;
+        invoiceNumber = await this.getNextInvoiceNumber(targetInvoiceDate);
+      }
+      try {
+        const newInvoice = new this.invoiceModel({
+          ...invoicePayload,
+          invoiceNumber,
+        });
+        saved = await newInvoice.save();
+        break;
+      } catch (err: any) {
+        if (err?.code === 11000 && !hasCustomNumber && attempt < 4) {
+          continue;
+        }
+        throw err;
+      }
+    }
+
+    if (!saved) {
+      throw new BadRequestException('Failed to generate unique invoice number.');
+    }
 
     // Update customer account balance
     await this.customersService.updateBalance(

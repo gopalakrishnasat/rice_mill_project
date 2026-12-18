@@ -39,8 +39,8 @@ test.describe('05: GST Sales Invoices & Billing', () => {
 
     // Get the first invoice row's number
     const firstRowText = await page.locator('table.data-table tbody tr').first().innerText();
-    const match = firstRowText.match(/MU\d+|VC-\d+|INV-\d+/i);
-    const searchTerm = match ? match[0] : 'MU';
+    const match = firstRowText.match(/INV-\d{4}-\d{4,}/i);
+    const searchTerm = match ? match[0] : 'INV-';
 
     // Type search term
     await searchInput.fill(searchTerm);
@@ -60,6 +60,17 @@ test.describe('05: GST Sales Invoices & Billing', () => {
     await page.waitForLoadState('domcontentloaded');
 
     await expect(page.locator('h1.page-title')).toContainText(/New Sales Bill/i);
+    await expect(page.locator('h1.page-title .text-gold')).toHaveText(/^INV-2627-\d{4,}$/);
+
+    // Verify FY boundary: March 31 stays 2627, April 1 resets to INV-2728-0001
+    const dateInput = page.locator('input[formcontrolname="invoiceDate"]');
+    const originalDate = await dateInput.inputValue();
+    await dateInput.fill('2027-03-31');
+    await expect(page.locator('h1.page-title .text-gold')).toHaveText(/^INV-2627-\d{4,}$/);
+    await dateInput.fill('2027-04-01');
+    await expect(page.locator('h1.page-title .text-gold')).toHaveText('INV-2728-0001');
+    await dateInput.fill(originalDate);
+    await expect(page.locator('h1.page-title .text-gold')).toHaveText(/^INV-2627-\d{4,}$/);
 
     // Verify Bill To block initially does not prefill Pune - 411033
     const billToBox = page.locator('.bill-to-box');

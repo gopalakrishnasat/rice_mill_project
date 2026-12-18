@@ -84,37 +84,37 @@ export const appRoutes: Route[] = [
   {
     path: 'bill-invoices',
     component: BillInvoiceListComponent,
-    canActivate: [authGuard],
+    canActivate: [authGuard, superAdminGuard],
   },
   {
     path: 'bill-invoices/create',
     component: BillInvoiceCreateComponent,
-    canActivate: [authGuard],
+    canActivate: [authGuard, superAdminGuard],
   },
   {
     path: 'bill-invoices/:id/edit',
     component: BillInvoiceCreateComponent,
-    canActivate: [authGuard],
+    canActivate: [authGuard, superAdminGuard],
   },
   {
     path: 'bill-invoices/:id/print',
     component: BillInvoicePrintComponent,
-    canActivate: [authGuard],
+    canActivate: [authGuard, superAdminGuard],
   },
   {
     path: 'bill-customers',
     component: BillCustomersComponent,
-    canActivate: [authGuard],
+    canActivate: [authGuard, superAdminGuard],
   },
   {
     path: 'bill-customers/:id/statement',
     component: BillCustomerStatementPrintComponent,
-    canActivate: [authGuard],
+    canActivate: [authGuard, superAdminGuard],
   },
   {
     path: 'bill-customers/:id',
     component: BillCustomerDetailComponent,
-    canActivate: [authGuard],
+    canActivate: [authGuard, superAdminGuard],
   },
   {
     path: 'users',

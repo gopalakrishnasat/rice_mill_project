@@ -175,45 +175,43 @@ test.describe('06: Bill Invoices (Non-GST / Internal Bills)', () => {
     expect(body.subarray(0, 4).toString()).toBe('%PDF');
   });
 
-  test('TC-BILL-06: View-Only Admin is restricted from creating/editing and shows Access Denied on save', async ({ page }) => {
-    await page.evaluate(() => {
-      localStorage.clear();
-      sessionStorage.clear();
-    });
-    await loginAs(page, TEST_USERS.viewer);
-    await page.goto('/bill-invoices');
-    await page.waitForLoadState('domcontentloaded');
+  test('TC-BILL-06: Admin and View-Only Admin are blocked from Bill Invoices UI, routes, and APIs (403)', async ({ page, request }) => {
+    for (const user of [TEST_USERS.admin, TEST_USERS.viewer]) {
+      await page.evaluate(() => {
+        localStorage.clear();
+        sessionStorage.clear();
+      });
+      await loginAs(page, user);
 
-    // Create button should not be visible for view-only users
-    await expect(page.locator('#btn-create-bill-invoice')).not.toBeVisible();
+      // Sidebar divider and Bill links must be hidden
+      await expect(page.locator('#sidebar-nav-bill-invoices')).toHaveCount(0);
+      await expect(page.locator('#sidebar-nav-bill-customers')).toHaveCount(0);
+      await expect(page.locator('.sidebar .nav-divider')).toHaveCount(0);
 
-    // Also check lump-sum button is hidden for view-only users
-    await expect(page.locator('#btn-bill-lumpsum-payment')).not.toBeVisible();
+      // Direct navigation to /bill-invoices and /bill-invoices/create must redirect to /dashboard
+      await page.goto('/bill-invoices');
+      await page.waitForURL('**/dashboard', { timeout: 5000 });
+      expect(page.url()).toContain('/dashboard');
 
-    // If navigating directly to an editable (non-PAID) bill edit page
-    await page.waitForSelector('table.data-table tbody tr');
-    const unpaidRowLink = page
-      .locator('table.data-table tbody tr')
-      .filter({ hasNotText: 'PAID' })
-      .first()
-      .locator('a.bill-num-link');
-    const targetLink = (await unpaidRowLink.count()) > 0
-      ? unpaidRowLink
-      : page.locator('table.data-table tbody tr a.bill-num-link').first();
-    const billHref = await targetLink.getAttribute('href');
-    const match = billHref?.match(/\/bill-invoices\/([a-zA-Z0-9]+)\/print/);
-    if (match) {
-      const billId = match[1];
-      await page.goto(`/bill-invoices/${billId}/edit`);
-      await page.waitForLoadState('domcontentloaded');
+      await page.goto('/bill-invoices/create');
+      await page.waitForURL('**/dashboard', { timeout: 5000 });
+      expect(page.url()).toContain('/dashboard');
 
-      // Banner should be visible
-      await expect(page.locator('.view-only-access-banner')).toBeVisible();
-      await expect(page.locator('#btn-save-bill')).toContainText('Access Denied');
+      // Direct backend API calls must return 403 Forbidden
+      const token = await page.evaluate(
+        () => localStorage.getItem('rice_mill_token') || sessionStorage.getItem('rice_mill_token') || '',
+      );
+      expect(token).toBeTruthy();
 
-      // Clicking save button triggers Access Denied snackbar
-      await page.locator('#btn-save-bill').click();
-      await expect(page.locator('body')).toContainText(/Access denied/i);
+      const listRes = await request.get('http://localhost:3000/api/bill-invoices', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(listRes.status()).toBe(403);
+
+      const nextNumRes = await request.get('http://localhost:3000/api/bill-invoices/next-number', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(nextNumRes.status()).toBe(403);
     }
   });
 

@@ -31,6 +31,7 @@ import { RecordPaymentDto } from '../invoices/dto/record-payment.dto';
 
 @Controller('bill-invoices')
 @UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.SUPER_ADMIN)
 export class BillInvoicesController {
   constructor(
     private readonly billInvoicesService: BillInvoicesService,
@@ -40,7 +41,6 @@ export class BillInvoicesController {
   ) {}
 
   @Get('next-number')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   async getNextBillNumber() {
     const nextBillNumber = await this.billInvoicesService.getNextBillNumber();
     return {
@@ -51,7 +51,6 @@ export class BillInvoicesController {
   }
 
   @Get('payments')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.VIEW_ONLY_ADMIN)
   async getPayments(@Query('customerId') customerId?: string) {
     const receipts = await this.billInvoicesService.getPayments({ customerId });
     return {
@@ -62,7 +61,6 @@ export class BillInvoicesController {
   }
 
   @Get('customer/:customerId/ledger')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.VIEW_ONLY_ADMIN)
   async getCustomerLedger(@Param('customerId') customerId: string) {
     const ledger = await this.billInvoicesService.getCustomerLedger(customerId);
     return {
@@ -73,7 +71,6 @@ export class BillInvoicesController {
   }
 
   @Get('customer/:customerId/statement/pdf')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.VIEW_ONLY_ADMIN)
   async downloadCustomerStatementPdf(
     @Param('customerId') customerId: string,
     @Query('startDate') startDate: string,
@@ -103,7 +100,6 @@ export class BillInvoicesController {
   }
 
   @Post('customer/:customerId/allocate-payment')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   async allocateCustomerPayment(
     @Param('customerId') customerId: string,
     @Body() dto: RecordPaymentDto,
@@ -122,7 +118,6 @@ export class BillInvoicesController {
   }
 
   @Get(':id/payments')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.VIEW_ONLY_ADMIN)
   async getBillPayments(@Param('id') id: string) {
     const receipts = await this.billInvoicesService.getPayments({ billInvoiceId: id });
     return {
@@ -133,7 +128,6 @@ export class BillInvoicesController {
   }
 
   @Post(':id/payments')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   async recordPayment(
     @Param('id') id: string,
     @Body() dto: RecordPaymentDto,
@@ -148,7 +142,6 @@ export class BillInvoicesController {
   }
 
   @Get(':id/pdf')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.VIEW_ONLY_ADMIN)
   async downloadBillPdf(
     @Param('id') id: string,
     @Res() res: Response,
@@ -176,7 +169,6 @@ export class BillInvoicesController {
   }
 
   @Get(':id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.VIEW_ONLY_ADMIN)
   async findById(@Param('id') id: string) {
     const bill = await this.billInvoicesService.findById(id);
     return {
@@ -187,7 +179,6 @@ export class BillInvoicesController {
   }
 
   @Get()
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.VIEW_ONLY_ADMIN)
   async findAll(
     @Query('search') search?: string,
     @Query('customerId') customerId?: string,
@@ -210,7 +201,6 @@ export class BillInvoicesController {
   }
 
   @Post()
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   async create(
     @Body() dto: CreateBillInvoiceDto,
     @Req() req: { user?: IUser },
@@ -224,7 +214,6 @@ export class BillInvoicesController {
   }
 
   @Put(':id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   async update(
     @Param('id') id: string,
     @Body() dto: UpdateBillInvoiceDto,
@@ -239,7 +228,6 @@ export class BillInvoicesController {
   }
 
   @Delete(':id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   async delete(@Param('id') id: string) {
     const result = await this.billInvoicesService.delete(id);
     return result;

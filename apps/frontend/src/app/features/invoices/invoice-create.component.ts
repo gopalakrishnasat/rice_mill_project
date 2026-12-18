@@ -84,7 +84,7 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   // Data Signals
   readonly customers = signal<ICustomer[]>([]);
   readonly products = signal<IProduct[]>([]);
-  readonly autoInvoiceNumber = signal<string>('MU2627-VC-0001');
+  readonly autoInvoiceNumber = signal<string>('INV-2627-0001');
   readonly isSubmitting = signal<boolean>(false);
   readonly isLoading = signal<boolean>(false);
   readonly alertMessage = signal<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -302,6 +302,15 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       this.formValue.set(val);
     });
 
+    // Refresh preview invoice number when invoiceDate changes across financial years in create mode
+    this.invoiceForm.get('invoiceDate')?.valueChanges.subscribe((dateVal: string) => {
+      if (!this.isEditMode() && dateVal) {
+        this.invoicesService.getNextInvoiceNumber(dateVal).subscribe({
+          next: (num) => this.autoInvoiceNumber.set(num),
+        });
+      }
+    });
+
     // Start with 1 blank item row (no prefilled data)
     this.addItemRow();
 
@@ -505,7 +514,8 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
     });
 
     if (!this.isEditMode()) {
-      this.invoicesService.getNextInvoiceNumber().subscribe({
+      const initialDate = this.invoiceForm?.get('invoiceDate')?.value;
+      this.invoicesService.getNextInvoiceNumber(initialDate).subscribe({
         next: (num) => this.autoInvoiceNumber.set(num),
       });
     }
@@ -735,7 +745,6 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       });
     } else {
       const createDto: CreateInvoiceDto = {
-        invoiceNumber: this.autoInvoiceNumber(),
         invoiceType: val.invoiceType,
         invoiceDate: val.invoiceDate,
         customerId: val.customerId,

@@ -346,7 +346,7 @@ export interface IInvoiceBankDetails {
 
 export interface IInvoice {
   id: string;
-  invoiceNumber: string; // e.g. "MU2627-VC-0001"
+  invoiceNumber: string; // e.g. "INV-2627-0001"
   invoiceType: InvoiceType;
   invoiceDate: string | Date;
   dueDate?: string | Date;

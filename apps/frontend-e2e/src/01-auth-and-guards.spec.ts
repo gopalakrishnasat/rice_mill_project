@@ -117,8 +117,12 @@ test.describe('01: Authentication, Authorization & Route Guards', () => {
     expect(page.url()).toContain('/users');
   });
 
-  test('TC-AUTH-07: Admin role is restricted from Super Admin routes (/company, /users)', async ({ page }) => {
+  test('TC-AUTH-07: Admin role is restricted from Super Admin routes (/company, /users, /bill-invoices, /bill-customers)', async ({ page }) => {
     await loginAs(page, TEST_USERS.admin);
+
+    await expect(page.locator('#sidebar-nav-bill-invoices')).toHaveCount(0);
+    await expect(page.locator('#sidebar-nav-bill-customers')).toHaveCount(0);
+    await expect(page.locator('.sidebar .nav-divider')).toHaveCount(0);
 
     await page.goto('/company');
     await page.waitForURL(/dashboard|company/, { timeout: 5000 });
@@ -127,11 +131,23 @@ test.describe('01: Authentication, Authorization & Route Guards', () => {
     await page.goto('/users');
     await page.waitForURL(/dashboard|users/, { timeout: 5000 });
     expect(page.url()).not.toContain('/users');
+
+    await page.goto('/bill-invoices');
+    await page.waitForURL(/dashboard/, { timeout: 5000 });
+    expect(page.url()).not.toContain('/bill-invoices');
+
+    await page.goto('/bill-customers');
+    await page.waitForURL(/dashboard/, { timeout: 5000 });
+    expect(page.url()).not.toContain('/bill-customers');
   });
 
   test('TC-AUTH-08: Viewer role is restricted from Super Admin routes', async ({ page }) => {
     await loginAs(page, TEST_USERS.viewer);
 
+    await expect(page.locator('#sidebar-nav-bill-invoices')).toHaveCount(0);
+    await expect(page.locator('#sidebar-nav-bill-customers')).toHaveCount(0);
+    await expect(page.locator('.sidebar .nav-divider')).toHaveCount(0);
+
     await page.goto('/company');
     await page.waitForURL(/dashboard|company/, { timeout: 5000 });
     expect(page.url()).not.toContain('/company');
@@ -139,6 +155,14 @@ test.describe('01: Authentication, Authorization & Route Guards', () => {
     await page.goto('/users');
     await page.waitForURL(/dashboard|users/, { timeout: 5000 });
     expect(page.url()).not.toContain('/users');
+
+    await page.goto('/bill-invoices');
+    await page.waitForURL(/dashboard/, { timeout: 5000 });
+    expect(page.url()).not.toContain('/bill-invoices');
+
+    await page.goto('/bill-customers');
+    await page.waitForURL(/dashboard/, { timeout: 5000 });
+    expect(page.url()).not.toContain('/bill-customers');
   });
 
   test('TC-AUTH-09: Authenticated user accessing /login redirects to /dashboard (guestGuard)', async ({ page }) => {

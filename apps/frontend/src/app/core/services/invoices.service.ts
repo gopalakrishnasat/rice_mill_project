@@ -19,10 +19,11 @@ export class InvoicesService {
   private readonly http = inject(HttpClient);
   private readonly apiUrl = '/api/invoices';
 
-  getNextInvoiceNumber(): Observable<string> {
+  getNextInvoiceNumber(date?: string): Observable<string> {
+    const params = date ? { date } : undefined;
     return this.http
-      .get<ApiResponse<{ nextInvoiceNumber: string }>>(`${this.apiUrl}/next-number`)
-      .pipe(map((res) => res.data?.nextInvoiceNumber || 'MU2627-VC-0001'));
+      .get<ApiResponse<{ nextInvoiceNumber: string }>>(`${this.apiUrl}/next-number`, { params })
+      .pipe(map((res) => res.data?.nextInvoiceNumber || 'INV-2627-0001'));
   }
 
   getInvoices(params?: {

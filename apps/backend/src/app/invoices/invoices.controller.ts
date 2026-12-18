@@ -70,8 +70,9 @@ export class InvoicesController {
 
   @Get('next-number')
   @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
-  async getNextInvoiceNumber() {
-    const nextNumber = await this.invoicesService.getNextInvoiceNumber();
+  async getNextInvoiceNumber(@Query('date') date?: string) {
+    const parsedDate = date ? new Date(date) : new Date();
+    const nextNumber = await this.invoicesService.getNextInvoiceNumber(parsedDate);
     return {
       success: true,
       message: 'Next sequential invoice number generated successfully.',

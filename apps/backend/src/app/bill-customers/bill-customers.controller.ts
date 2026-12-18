@@ -23,11 +23,11 @@ import { UserRole, IUser } from '@rice-mill-project/shared-types';
 
 @Controller('bill-customers')
 @UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.SUPER_ADMIN)
 export class BillCustomersController {
   constructor(private readonly billCustomersService: BillCustomersService) {}
 
   @Get('next-code')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   async getNextCustomerCode() {
     const nextCode = await this.billCustomersService.getNextCustomerCode();
     return {
@@ -40,11 +40,6 @@ export class BillCustomersController {
   }
 
   @Get()
-  @Roles(
-    UserRole.SUPER_ADMIN,
-    UserRole.ADMIN,
-    UserRole.VIEW_ONLY_ADMIN,
-  )
   async listCustomers(
     @Query('search') search?: string,
     @Query('isActive') isActive?: string,
@@ -72,11 +67,6 @@ export class BillCustomersController {
   }
 
   @Get(':id')
-  @Roles(
-    UserRole.SUPER_ADMIN,
-    UserRole.ADMIN,
-    UserRole.VIEW_ONLY_ADMIN,
-  )
   async getCustomerById(@Param('id') id: string) {
     const customer = await this.billCustomersService.findById(id);
     if (!customer) {
@@ -90,7 +80,6 @@ export class BillCustomersController {
   }
 
   @Post()
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   @HttpCode(HttpStatus.CREATED)
   async createCustomer(
     @Body() createDto: CreateCustomerDto,
@@ -105,7 +94,6 @@ export class BillCustomersController {
   }
 
   @Put(':id')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   async updateCustomer(
     @Param('id') id: string,
     @Body() updateDto: UpdateCustomerDto,
@@ -120,7 +108,6 @@ export class BillCustomersController {
   }
 
   @Patch(':id/status')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
   async toggleCustomerStatus(
     @Param('id') id: string,
     @Body('isActive') isActive: boolean,

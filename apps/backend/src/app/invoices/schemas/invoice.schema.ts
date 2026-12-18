@@ -17,7 +17,7 @@ export type InvoiceDocument = HydratedDocument<Invoice>;
 })
 export class Invoice {
   @Prop({ type: String, required: true, unique: true, index: true, uppercase: true })
-  invoiceNumber!: string; // e.g. "MU2627-VC-0001"
+  invoiceNumber!: string; // e.g. "INV-2627-0001"
 
   @Prop({
     type: String,

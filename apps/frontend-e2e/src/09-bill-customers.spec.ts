@@ -214,23 +214,34 @@ test.describe('09: Bill Customers (Isolated Non-GST Buyer Base & Khata)', () => 
     await expect(page.locator('.card-due .metric-chip')).toContainText('Advance Credit');
     await expect(page.locator('.ledger-table')).toContainText('-5,000.00');
 
-    // Viewer cannot edit Opening Balance via UI or API
-    await page.evaluate(() => {
-      localStorage.clear();
-      sessionStorage.clear();
-    });
-    await loginAs(page, TEST_USERS.viewer);
-    await page.goto(`/bill-customers/${custId}`);
-    await expect(page.locator('#btn-edit-bill-buyer')).not.toBeVisible();
+    // Non-Super Admin (Admin & Viewer) cannot access Bill Customers via UI, route, or API (403)
+    for (const restrictedUser of [TEST_USERS.admin, TEST_USERS.viewer]) {
+      await page.evaluate(() => {
+        localStorage.clear();
+        sessionStorage.clear();
+      });
+      await loginAs(page, restrictedUser);
+      await expect(page.locator('#sidebar-nav-bill-customers')).toHaveCount(0);
+      await expect(page.locator('.sidebar .nav-divider')).toHaveCount(0);
 
-    const viewerToken = await page.evaluate(
-      () => localStorage.getItem('rice_mill_token') || sessionStorage.getItem('rice_mill_token') || '',
-    );
-    const forbiddenRes = await request.put(`http://localhost:3000/api/bill-customers/${custId}`, {
-      headers: { Authorization: `Bearer ${viewerToken}` },
-      data: { openingBalance: 88888 },
-    });
-    expect(forbiddenRes.status()).toBe(403);
+      await page.goto(`/bill-customers/${custId}`);
+      await page.waitForURL('**/dashboard', { timeout: 5000 });
+      expect(page.url()).toContain('/dashboard');
+
+      const restrictedToken = await page.evaluate(
+        () => localStorage.getItem('rice_mill_token') || sessionStorage.getItem('rice_mill_token') || '',
+      );
+      const getForbiddenRes = await request.get(`http://localhost:3000/api/bill-customers/${custId}`, {
+        headers: { Authorization: `Bearer ${restrictedToken}` },
+      });
+      expect(getForbiddenRes.status()).toBe(403);
+
+      const putForbiddenRes = await request.put(`http://localhost:3000/api/bill-customers/${custId}`, {
+        headers: { Authorization: `Bearer ${restrictedToken}` },
+        data: { openingBalance: 88888 },
+      });
+      expect(putForbiddenRes.status()).toBe(403);
+    }
   });
 
   test('TC-BCUST-05: Edit Buyer Profile enables Save Changes for existing buyers with +91 mobile numbers (BCUST-001)', async ({ page }) => {
