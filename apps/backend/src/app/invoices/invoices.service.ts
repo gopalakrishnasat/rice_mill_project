@@ -363,6 +363,39 @@ export class InvoicesService {
     }
 
     const previousTotal = invoice.totalAmount;
+    const oldCustomerId = invoice.customerId ? invoice.customerId.toString() : undefined;
+    const hasSettledPayments =
+      (invoice.paidAmount || 0) > 0 ||
+      (invoice.settlementDiscount || 0) > 0 ||
+      invoice.paymentStatus !== PaymentStatus.UNPAID;
+
+    if (dto.customerId !== undefined) {
+      const requestedCustomerId = dto.customerId?.trim();
+      if (!requestedCustomerId) {
+        throw new BadRequestException('Buyer / Customer cannot be empty on a GST Tax Invoice.');
+      }
+      if (requestedCustomerId !== oldCustomerId) {
+        if (hasSettledPayments) {
+          throw new BadRequestException(
+            'Cannot change the buyer on an invoice that already has recorded payments or settlement discounts. Buyer changes are only allowed on UNPAID invoices.',
+          );
+        }
+        const newCustomer = await this.customersService.findById(requestedCustomerId);
+        if (!newCustomer) {
+          throw new NotFoundException('Customer record not found.');
+        }
+        invoice.customerId = newCustomer._id.toString();
+        invoice.customerSnapshot = {
+          customerCode: newCustomer.customerCode,
+          companyName: newCustomer.companyName,
+          contactPerson: newCustomer.contactPerson,
+          mobile: newCustomer.mobile,
+          email: newCustomer.email,
+          gstin: newCustomer.gstin,
+          billingAddress: newCustomer.billingAddress,
+        };
+      }
+    }
 
     if (dto.invoiceType !== undefined) invoice.invoiceType = dto.invoiceType;
     if (dto.invoiceDate !== undefined) invoice.invoiceDate = new Date(dto.invoiceDate);
@@ -431,15 +464,21 @@ export class InvoicesService {
     }
 
     const updated = await invoice.save();
+    const newCustomerId = updated.customerId ? updated.customerId.toString() : undefined;
 
-    // Adjust customer balance by delta
-    const delta = totals.totalAmount - previousTotal;
-    if (delta !== 0) {
-      await this.customersService.updateBalance(
-        invoice.customerId,
-        delta,
-        0,
-      );
+    // Adjust customer balances cleanly (handle buyer swap on UNPAID invoices vs same-buyer delta)
+    if (oldCustomerId === newCustomerId) {
+      const delta = totals.totalAmount - previousTotal;
+      if (delta !== 0 && newCustomerId) {
+        await this.customersService.updateBalance(newCustomerId, delta, 0);
+      }
+    } else {
+      if (oldCustomerId) {
+        await this.customersService.updateBalance(oldCustomerId, -previousTotal, 0);
+      }
+      if (newCustomerId) {
+        await this.customersService.updateBalance(newCustomerId, updated.totalAmount, 0);
+      }
     }
 
     if (actorUser) {
@@ -451,6 +490,9 @@ export class InvoicesService {
         metadata: {
           invoiceId: updated._id.toString(),
           invoiceNumber: updated.invoiceNumber,
+          customerId: newCustomerId,
+          customerName: updated.customerSnapshot?.companyName,
+          ...(oldCustomerId !== newCustomerId ? { previousCustomerId: oldCustomerId } : {}),
           oldTotal: previousTotal,
           newTotal: updated.totalAmount,
         },
@@ -458,6 +500,73 @@ export class InvoicesService {
     }
 
     return updated;
+  }
+
+  async delete(
+    id: string,
+    actorUser?: IUser,
+  ): Promise<{ success: boolean; message: string }> {
+    const invoice = await this.findById(id);
+    if (!invoice) {
+      throw new NotFoundException('Invoice not found.');
+    }
+
+    if (
+      (invoice.paidAmount || 0) > 0 ||
+      (invoice.settlementDiscount || 0) > 0 ||
+      invoice.paymentStatus !== PaymentStatus.UNPAID
+    ) {
+      throw new BadRequestException(
+        'Cannot delete an invoice that already has recorded payments or settlement discounts.',
+      );
+    }
+
+    const deleted = await this.invoiceModel
+      .findOneAndDelete({
+        _id: invoice._id,
+        paidAmount: { $lte: 0 },
+        $or: [
+          { settlementDiscount: { $lte: 0 } },
+          { settlementDiscount: { $exists: false } },
+        ],
+        paymentStatus: PaymentStatus.UNPAID,
+      })
+      .exec();
+
+    if (!deleted) {
+      throw new BadRequestException(
+        'Invoice could not be deleted because it was already removed or has recorded payments.',
+      );
+    }
+
+    if (deleted.customerId) {
+      await this.customersService.updateBalance(
+        deleted.customerId.toString(),
+        -(deleted.totalAmount || 0),
+        0,
+      );
+    }
+
+    if (actorUser) {
+      await this.auditService.log({
+        userId: actorUser.id,
+        action: 'INVOICE_DELETE',
+        module: 'INVOICING',
+        performedBy: `${actorUser.name} (${actorUser.role})`,
+        metadata: {
+          invoiceId: deleted._id.toString(),
+          invoiceNumber: deleted.invoiceNumber,
+          customerId: deleted.customerId?.toString(),
+          customerName: deleted.customerSnapshot?.companyName,
+          totalAmount: deleted.totalAmount,
+        },
+      });
+    }
+
+    return {
+      success: true,
+      message: `Invoice ${deleted.invoiceNumber} deleted successfully.`,
+    };
   }
 
   async recordPayment(

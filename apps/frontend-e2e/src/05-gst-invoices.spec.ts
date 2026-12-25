@@ -279,9 +279,10 @@ test.describe('05: GST Sales Invoices & Billing', () => {
     // Create button should not be visible for view-only users
     await expect(page.locator('#btn-new-tax-invoice')).not.toBeVisible();
 
-    // In the invoice list table, Edit button and Pay button must not be visible
+    // In the invoice list table, Edit, Delete, and Pay buttons must not be visible
     await page.waitForSelector('table.data-table tbody tr');
     await expect(page.locator('button.btn-edit')).not.toBeVisible();
+    await expect(page.locator('button.btn-delete')).not.toBeVisible();
     await expect(page.locator('button.btn-action-pay')).not.toBeVisible();
 
     // Print & Download buttons should still remain accessible for auditing
@@ -308,6 +309,161 @@ test.describe('05: GST Sales Invoices & Billing', () => {
       // Dropdown footer "+ Register New Buyer" button must NOT be visible
       await expect(page.locator('.btn-footer-add-buyer')).not.toBeVisible();
     }
+  });
+
+  test('TC-INV-09: Delete UNPAID invoice via UI reverses customer balance and blocks delete when paid', async ({ page, request }) => {
+    const token = await page.evaluate(
+      () => localStorage.getItem('rice_mill_token') || sessionStorage.getItem('rice_mill_token') || '',
+    );
+    const headers = { Authorization: `Bearer ${token}` };
+
+    const custs = (await (await request.get('http://localhost:3000/api/customers', { headers })).json()).data || [];
+    expect(custs.length).toBeGreaterThan(0);
+    const cust = custs[0];
+    const custId = cust.id || cust._id;
+    const initialBal = cust.currentBalance || 0;
+    const initialBilled = cust.totalBilled || 0;
+
+    // 1. Create an UNPAID GST invoice
+    const createRes = await request.post('http://localhost:3000/api/invoices', {
+      headers,
+      data: {
+        invoiceType: 'TAX_INVOICE',
+        invoiceDate: new Date().toISOString().split('T')[0],
+        customerId: custId,
+        items: [{ description: 'Delete Test Rice', hsnCode: '1006', uom: '25kg', qty: 10, unit: 'Bag', rate: 500 }],
+        gstRate: 5,
+      },
+    });
+    expect(createRes.status()).toBe(201);
+    const createdInv = (await createRes.json()).data;
+
+    // 2. Verify balance increased, then delete via UI confirmation dialog
+    const custAfterCreate = (await (await request.get(`http://localhost:3000/api/customers/${custId}`, { headers })).json()).data;
+    expect(custAfterCreate.currentBalance).toBeCloseTo(initialBal + createdInv.totalAmount, 2);
+
+    await page.goto('/invoices');
+    await page.locator('#invoice-search-input').fill(createdInv.invoiceNumber);
+    const targetRow = page.locator('table.data-table tbody tr', { hasText: createdInv.invoiceNumber }).first();
+    await expect(targetRow).toBeVisible();
+    await targetRow.locator('#btn-delete-invoice').click();
+
+    await expect(page.locator('app-confirm-dialog .confirm-card')).toBeVisible();
+    await page.locator('app-confirm-dialog button:has-text("Delete")').click();
+
+    await expect(page.locator('table.data-table tbody tr', { hasText: createdInv.invoiceNumber })).toHaveCount(0);
+
+    // 3. Verify customer balance and totalBilled reversed cleanly
+    const custAfterDelete = (await (await request.get(`http://localhost:3000/api/customers/${custId}`, { headers })).json()).data;
+    expect(custAfterDelete.currentBalance).toBeCloseTo(initialBal, 2);
+    expect(custAfterDelete.totalBilled).toBeCloseTo(initialBilled, 2);
+
+    // 4. Verify backend blocks deleting an invoice with recorded payments (400) and blocks VIEWER (403)
+    const createPaidRes = await request.post('http://localhost:3000/api/invoices', {
+      headers,
+      data: {
+        invoiceType: 'TAX_INVOICE',
+        invoiceDate: new Date().toISOString().split('T')[0],
+        customerId: custId,
+        items: [{ description: 'Paid Lock Delete Test', hsnCode: '1006', uom: '25kg', qty: 2, unit: 'Bag', rate: 500 }],
+        gstRate: 5,
+      },
+    });
+    expect(createPaidRes.status()).toBe(201);
+    const paidTarget = (await createPaidRes.json()).data;
+    const paidTargetId = paidTarget.id || paidTarget._id;
+
+    await request.post(`http://localhost:3000/api/invoices/${paidTargetId}/payments`, {
+      headers,
+      data: { amount: 200, paymentDate: new Date().toISOString().split('T')[0], paymentMode: 'CASH' },
+    });
+
+    await page.goto('/invoices');
+    await page.locator('#invoice-search-input').fill(paidTarget.invoiceNumber);
+    const paidRow = page.locator('table.data-table tbody tr', { hasText: paidTarget.invoiceNumber }).first();
+    await expect(paidRow).toBeVisible();
+    await expect(paidRow.locator('#btn-delete-invoice')).toHaveCount(0);
+
+    const delPaidApiRes = await request.delete(`http://localhost:3000/api/invoices/${paidTargetId}`, { headers });
+    expect(delPaidApiRes.status()).toBe(400);
+
+    // 5. Verify VIEWER cannot delete via API (403)
+    await page.evaluate(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+    await loginAs(page, TEST_USERS.viewer);
+    const viewerToken = await page.evaluate(
+      () => localStorage.getItem('rice_mill_token') || sessionStorage.getItem('rice_mill_token') || '',
+    );
+    const viewerDelRes = await request.delete(`http://localhost:3000/api/invoices/${paidTargetId}`, {
+      headers: { Authorization: `Bearer ${viewerToken}` },
+    });
+    expect(viewerDelRes.status()).toBe(403);
+  });
+
+  test('TC-INV-10: Buyer change is allowed on UNPAID GST invoices and locked once PARTIAL payment exists', async ({ page, request }) => {
+    const token = await page.evaluate(
+      () => localStorage.getItem('rice_mill_token') || sessionStorage.getItem('rice_mill_token') || '',
+    );
+    const headers = { Authorization: `Bearer ${token}` };
+
+    const custs = (await (await request.get('http://localhost:3000/api/customers', { headers })).json()).data || [];
+    expect(custs.length).toBeGreaterThanOrEqual(2);
+    const cust1 = custs[0];
+    const cust2 = custs[1];
+    const c1Id = cust1.id || cust1._id;
+    const c2Id = cust2.id || cust2._id;
+    const c1InitialBal = cust1.currentBalance || 0;
+    const c2InitialBal = cust2.currentBalance || 0;
+
+    // 1. Create UNPAID GST invoice for cust1
+    const createRes = await request.post('http://localhost:3000/api/invoices', {
+      headers,
+      data: {
+        invoiceType: 'TAX_INVOICE',
+        invoiceDate: new Date().toISOString().split('T')[0],
+        customerId: c1Id,
+        items: [{ description: 'GST Buyer Swap Rice', hsnCode: '1006', uom: '25kg', qty: 4, unit: 'Bag', rate: 500 }],
+        gstRate: 5,
+      },
+    });
+    expect(createRes.status()).toBe(201);
+    const createdInv = (await createRes.json()).data;
+    const invId = createdInv.id || createdInv._id;
+
+    // 2. Edit via UI to switch buyer from cust1 -> cust2
+    await page.goto(`/invoices/${invId}/edit`);
+    await page.waitForSelector('#select-customer-trigger');
+    await page.locator('#select-customer-trigger').click();
+    await page.locator('.buyer-filter-dropdown input[type="text"]').fill(cust2.companyName);
+    await page.locator('.buyer-filter-dropdown .buyer-row-item', { hasText: cust2.companyName }).first().click();
+    await page.locator('.workspace-actions .btn-secondary').click();
+    await page.waitForURL('**/invoices', { timeout: 15000 });
+
+    const c1AfterSwap = (await (await request.get(`http://localhost:3000/api/customers/${c1Id}`, { headers })).json()).data;
+    const c2AfterSwap = (await (await request.get(`http://localhost:3000/api/customers/${c2Id}`, { headers })).json()).data;
+    expect(c1AfterSwap.currentBalance).toBeCloseTo(c1InitialBal, 2);
+    expect(c2AfterSwap.currentBalance).toBeCloseTo(c2InitialBal + createdInv.totalAmount, 2);
+
+    // 3. Record partial payment ₹500 -> buyer selector must lock in UI and API must reject buyer swap with 400
+    const payRes = await request.post(`http://localhost:3000/api/invoices/${invId}/payments`, {
+      headers,
+      data: { amount: 500, paymentDate: new Date().toISOString().split('T')[0], paymentMode: 'CASH' },
+    });
+    expect(payRes.status()).toBe(201);
+
+    await page.goto(`/invoices/${invId}/edit`);
+    await expect(page.locator('#select-customer-trigger')).toHaveClass(/is-locked/);
+    await expect(page.locator('#buyer-locked-hint')).toBeVisible();
+    await expect(page.locator('.btn-trigger-clear')).toHaveCount(0);
+    await expect(page.locator('.btn-register-buyer')).toHaveCount(0);
+
+    const swapPartialRes = await request.put(`http://localhost:3000/api/invoices/${invId}`, {
+      headers,
+      data: { customerId: c1Id },
+    });
+    expect(swapPartialRes.status()).toBe(400);
   });
 });
 

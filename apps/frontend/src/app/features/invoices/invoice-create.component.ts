@@ -80,6 +80,11 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   // Edit Mode state
   readonly isEditMode = signal<boolean>(false);
   readonly editingInvoiceId = signal<string | null>(null);
+  readonly existingPaidAmount = signal<number>(0);
+  readonly existingDiscount = signal<number>(0);
+  readonly isCustomerLocked = computed(
+    () => this.isEditMode() && (this.existingPaidAmount() > 0 || this.existingDiscount() > 0),
+  );
 
   // Data Signals
   readonly customers = signal<ICustomer[]>([]);
@@ -538,6 +543,8 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
           return;
         }
 
+        this.existingPaidAmount.set(inv.paidAmount || 0);
+        this.existingDiscount.set(inv.settlementDiscount || 0);
         this.autoInvoiceNumber.set(inv.invoiceNumber);
 
         // Clear default item
@@ -593,6 +600,10 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   }
 
   openRegisterBuyerModal(prefillName?: string): void {
+    if (this.isCustomerLocked()) {
+      this.showAlert('error', 'Buyer cannot be changed once payments or settlement discounts are recorded on an invoice.');
+      return;
+    }
     this.closeBuyerDropdown();
     const comp = this.company();
     const defaultState = comp?.address?.state || '';
@@ -711,6 +722,7 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
       const updateDto: UpdateInvoiceDto = {
         invoiceType: val.invoiceType,
         invoiceDate: val.invoiceDate,
+        customerId: this.isCustomerLocked() ? undefined : val.customerId,
         reference: val.reference || undefined,
         vehicleNumber: val.vehicleNumber || undefined,
         transportDetails: val.transportDetails || undefined,
@@ -827,6 +839,10 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
 
   toggleBuyerDropdown(event: Event): void {
     event.stopPropagation();
+    if (this.isCustomerLocked()) {
+      this.showAlert('error', 'Buyer cannot be changed once payments or settlement discounts are recorded on an invoice.');
+      return;
+    }
     const willOpen = !this.isBuyerDropdownOpen();
     this.isBuyerDropdownOpen.set(willOpen);
     if (willOpen) {
@@ -837,6 +853,9 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
   }
 
   openBuyerDropdown(): void {
+    if (this.isCustomerLocked()) {
+      return;
+    }
     this.isBuyerDropdownOpen.set(true);
     setTimeout(() => {
       this.buyerFilterInputRef?.nativeElement?.focus();
@@ -865,6 +884,9 @@ export class InvoiceCreateComponent implements OnInit, OnDestroy {
 
   clearSelectedCustomer(event: Event): void {
     event.stopPropagation();
+    if (this.isCustomerLocked()) {
+      return;
+    }
     this.invoiceForm.get('customerId')?.setValue('');
     this.invoiceForm.get('customerId')?.markAsDirty();
     this.invoiceForm.get('customerId')?.markAsTouched();

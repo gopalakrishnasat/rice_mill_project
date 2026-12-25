@@ -28,6 +28,10 @@ export class UpdateInvoiceDto {
 
   @IsString()
   @IsOptional()
+  customerId?: string;
+
+  @IsString()
+  @IsOptional()
   reference?: string;
 
   @IsString()

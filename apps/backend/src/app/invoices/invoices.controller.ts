@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Put,
+  Delete,
   Param,
   Body,
   Query,
@@ -218,6 +219,15 @@ export class InvoicesController {
       message: `Invoice ${updated.invoiceNumber} updated successfully.`,
       data: updated,
     };
+  }
+
+  @Delete(':id')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ADMIN)
+  async deleteInvoice(
+    @Param('id') id: string,
+    @Req() req: { user: IUser },
+  ) {
+    return this.invoicesService.delete(id, req.user);
   }
 
   @Post(':id/payments')

@@ -63,7 +63,7 @@
             <div class="form-group buyer-select-group" [class.has-error]="invoiceForm.get('customerId')?.invalid && invoiceForm.get('customerId')?.touched">
               <div class="label-row">
                 <label>Select Buyer / Customer *</label>
-                <button type="button" class="btn-register-buyer" *ngIf="canManageInvoices()" (click)="openRegisterBuyerModal()">
+                <button type="button" class="btn-register-buyer" *ngIf="canManageInvoices() && !isCustomerLocked()" (click)="openRegisterBuyerModal()">
                   + Register New Buyer
                 </button>
               </div>
@@ -74,6 +74,7 @@
                 <div
                   class="buyer-selector-trigger"
                   [class.has-selection]="!!selectedCustomerObj()"
+                  [class.is-locked]="isCustomerLocked()"
                   [class.is-invalid]="invoiceForm.get('customerId')?.invalid && invoiceForm.get('customerId')?.touched"
                   tabindex="0"
                   (click)="toggleBuyerDropdown($event)"
@@ -106,17 +107,18 @@
                     <button
                       type="button"
                       class="btn-trigger-clear"
-                      *ngIf="selectedCustomerObj()"
+                      *ngIf="selectedCustomerObj() && !isCustomerLocked()"
                       (click)="clearSelectedCustomer($event)"
                       title="Clear selected buyer"
                     >
                       ✕
                     </button>
-                    <span class="trigger-chevron" [class.rotated]="isBuyerDropdownOpen()">
+                    <span class="trigger-chevron" *ngIf="!isCustomerLocked()" [class.rotated]="isBuyerDropdownOpen()">
                       <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2.2" fill="none">
                         <polyline points="6 9 12 15 18 9"></polyline>
                       </svg>
                     </span>
+                    <span *ngIf="isCustomerLocked()" title="Buyer locked because payments or discounts exist">🔒</span>
                   </div>
                 </div>
 
@@ -217,6 +219,10 @@
               <span class="field-error-text" *ngIf="invoiceForm.get('customerId')?.invalid && invoiceForm.get('customerId')?.touched">
                 Please select a registered buyer / customer
               </span>
+
+              <small *ngIf="isCustomerLocked()" id="buyer-locked-hint" style="display:block; margin-top:6px; color:#b45309; font-weight:500;">
+                🔒 Buyer cannot be changed because payments or settlement discounts are already recorded on this invoice (only UNPAID invoices allow buyer changes).
+              </small>
             </div>
 
             <!-- Invoice Type & Date -->

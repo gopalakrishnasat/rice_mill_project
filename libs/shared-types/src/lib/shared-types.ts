@@ -419,6 +419,7 @@ export interface UpdateInvoiceDto {
   invoiceType?: InvoiceType;
   invoiceDate?: string | Date;
   dueDate?: string | Date;
+  customerId?: string;
   reference?: string;
   vehicleNumber?: string;
   transportDetails?: string;

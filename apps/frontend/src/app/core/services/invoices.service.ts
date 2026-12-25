@@ -55,6 +55,12 @@ export class InvoicesService {
       .pipe(map((res) => this.normalizeInvoice(res.data!)));
   }
 
+  deleteInvoice(id: string): Observable<{ success: boolean; message: string }> {
+    return this.http.delete<{ success: boolean; message: string }>(
+      `${this.apiUrl}/${id}`,
+    );
+  }
+
   recordPayment(
     invoiceId: string,
     dto: RecordPaymentDto,

@@ -1023,6 +1023,15 @@
       color: #ffffff;
     }
   }
+
+  &.btn-delete {
+    background: #fee2e2;
+    color: #dc2626;
+    &:hover {
+      background: #dc2626;
+      color: #ffffff;
+    }
+  }
 }
 
 /* Compact Pay Action Button */

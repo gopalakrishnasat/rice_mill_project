@@ -27,6 +27,7 @@ import {
 import { InvoicesService } from '../../core/services/invoices.service';
 import { CustomersService } from '../../core/services/customers.service';
 import { AuthService } from '../../core/services/auth.service';
+import { ConfirmDialogService } from '../../core/services/confirm-dialog.service';
 import { SnackbarService } from '../../core/services/snackbar.service';
 import {
   IInvoice,
@@ -56,6 +57,7 @@ export class InvoiceListComponent implements OnInit, OnDestroy {
   private readonly invoicesService = inject(InvoicesService);
   private readonly customersService = inject(CustomersService);
   private readonly authService = inject(AuthService);
+  private readonly confirmDialog = inject(ConfirmDialogService);
   private readonly snackbarService = inject(SnackbarService);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
@@ -570,6 +572,60 @@ export class InvoiceListComponent implements OnInit, OnDestroy {
       return;
     }
     this.router.navigate(['/invoices', invoice.id, 'edit']);
+  }
+
+  async deleteInvoice(invoice: IInvoice): Promise<void> {
+    if (!this.canManageInvoices()) {
+      this.snackbarService.show(
+        'Access denied: You do not have permission to delete invoices.',
+        'error',
+      );
+      return;
+    }
+    if (
+      (invoice.paidAmount || 0) > 0 ||
+      (invoice.settlementDiscount || 0) > 0 ||
+      invoice.paymentStatus !== 'UNPAID'
+    ) {
+      this.snackbarService.show(
+        'Cannot delete an invoice that already has recorded payments or discounts.',
+        'error',
+      );
+      return;
+    }
+
+    const confirmed = await this.confirmDialog.confirm({
+      title: 'Delete Invoice',
+      message: `Are you sure you want to delete invoice "${invoice.invoiceNumber}" for ${invoice.customerSnapshot?.companyName || 'Buyer'}? This action cannot be undone.`,
+      confirmText: 'Delete',
+      type: 'danger',
+    });
+
+    if (!confirmed) return;
+
+    this.invoicesService.deleteInvoice(invoice.id).subscribe({
+      next: () => {
+        this.snackbarService.show(
+          `Invoice ${invoice.invoiceNumber} deleted successfully.`,
+          'success',
+        );
+        this.invoices.update((list) =>
+          list.filter((item) => item.id !== invoice.id),
+        );
+        if (this.currentPage() > this.totalPages()) {
+          this.currentPage.set(this.totalPages());
+        }
+      },
+      error: (err) => {
+        console.error('Failed to delete invoice:', err);
+        const errorMsg =
+          err.status === 403
+            ? err.error?.message ||
+              'Access denied: You do not have permission to delete invoices.'
+            : err.error?.message || 'Failed to delete invoice.';
+        this.snackbarService.show(errorMsg, 'error');
+      },
+    });
   }
 
   logout(): void {
