@@ -3,6 +3,7 @@ import {
   IsOptional,
   IsArray,
   ValidateNested,
+  ValidateIf,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { BillInvoiceItemDto, BillInvoiceCustomerSnapshotDto } from './create-bill-invoice.dto';
@@ -19,9 +20,10 @@ export class UpdateBillInvoiceDto {
   @IsOptional()
   vehicleNumber?: string;
 
+  @ValidateIf((_, value) => value !== null && value !== undefined)
   @IsString()
   @IsOptional()
-  customerId?: string;
+  customerId?: string | null;
 
   @IsOptional()
   @ValidateNested()

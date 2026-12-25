@@ -375,5 +375,84 @@ test.describe('06: Bill Invoices (Non-GST / Internal Bills)', () => {
     });
     expect((await custAfterRes.json()).data.currentBalance).toBe(initialOrigBalance);
   });
+
+  test('TC-BILL-09: Buyer change & unlinking work on UNPAID bills and are blocked once PARTIAL payment exists', async ({ page, request }) => {
+    const token = await page.evaluate(
+      () => localStorage.getItem('rice_mill_token') || sessionStorage.getItem('rice_mill_token') || '',
+    );
+    const headers = { Authorization: `Bearer ${token}` };
+
+    const custsRes = await request.get('http://localhost:3000/api/bill-customers', { headers });
+    const custs = (await custsRes.json()).data || [];
+    expect(custs.length).toBeGreaterThanOrEqual(2);
+    const cust1 = custs[0];
+    const cust2 = custs[1];
+    const c1InitialBal = cust1.currentBalance || 0;
+    const c2InitialBal = cust2.currentBalance || 0;
+
+    // 1. Create UNPAID bill of ₹2,000 for cust1
+    const createRes = await request.post('http://localhost:3000/api/bill-invoices', {
+      headers,
+      data: {
+        date: new Date().toISOString().split('T')[0],
+        customerId: cust1.id,
+        items: [{ description: 'Buyer Transfer Test', quantity: 4, unit: 'Bag', rate: 500, amount: 2000 }],
+      },
+    });
+    expect(createRes.status()).toBe(201);
+    const createdBill = (await createRes.json()).data;
+
+    // 2. Edit via UI to switch buyer from cust1 -> cust2
+    await page.goto(`/bill-invoices/${createdBill.id}/edit`);
+    await page.waitForSelector('#customer-search-trigger');
+    await page.locator('#customer-search-trigger').click();
+    await page.locator('.customer-dropdown-panel .search-input').fill(cust2.companyName);
+    await page.locator('.customer-dropdown-panel .customer-list-item', { hasText: cust2.companyName }).first().click();
+    await page.locator('#btn-save-bill').click();
+    await page.waitForURL(`**/bill-invoices/${createdBill.id}/print`, { timeout: 10000 });
+
+    const c1AfterSwap = (await (await request.get(`http://localhost:3000/api/bill-customers/${cust1.id}`, { headers })).json()).data;
+    const c2AfterSwap = (await (await request.get(`http://localhost:3000/api/bill-customers/${cust2.id}`, { headers })).json()).data;
+    expect(c1AfterSwap.currentBalance).toBeCloseTo(c1InitialBal, 2);
+    expect(c2AfterSwap.currentBalance).toBeCloseTo(c2InitialBal + 2000, 2);
+
+    // 3. Edit via UI and click clear (✕) to unlink buyer completely -> cust2 balance must return to initial
+    await page.goto(`/bill-invoices/${createdBill.id}/edit`);
+    await page.waitForSelector('.btn-clear-selection');
+    await page.locator('.btn-clear-selection').click();
+    await page.locator('#btn-save-bill').click();
+    await page.waitForURL(`**/bill-invoices/${createdBill.id}/print`, { timeout: 10000 });
+
+    const c2AfterUnlink = (await (await request.get(`http://localhost:3000/api/bill-customers/${cust2.id}`, { headers })).json()).data;
+    expect(c2AfterUnlink.currentBalance).toBeCloseTo(c2InitialBal, 2);
+
+    // 4. Re-link cust1, record partial payment ₹500, and verify buyer change is locked in UI and rejected (400) in API
+    await request.put(`http://localhost:3000/api/bill-invoices/${createdBill.id}`, {
+      headers,
+      data: { customerId: cust1.id },
+    });
+    const payRes = await request.post(`http://localhost:3000/api/bill-invoices/${createdBill.id}/payments`, {
+      headers,
+      data: { amount: 500, paymentDate: new Date().toISOString().split('T')[0], paymentMode: 'CASH' },
+    });
+    expect(payRes.status()).toBe(201);
+
+    await page.goto(`/bill-invoices/${createdBill.id}/edit`);
+    await expect(page.locator('#customer-search-trigger')).toHaveClass(/is-locked/);
+    await expect(page.locator('#buyer-locked-hint')).toBeVisible();
+    await expect(page.locator('.btn-clear-selection')).toHaveCount(0);
+
+    const swapPartialRes = await request.put(`http://localhost:3000/api/bill-invoices/${createdBill.id}`, {
+      headers,
+      data: { customerId: cust2.id },
+    });
+    expect(swapPartialRes.status()).toBe(400);
+
+    const unlinkPartialRes = await request.put(`http://localhost:3000/api/bill-invoices/${createdBill.id}`, {
+      headers,
+      data: { customerId: null },
+    });
+    expect(unlinkPartialRes.status()).toBe(400);
+  });
 });
 

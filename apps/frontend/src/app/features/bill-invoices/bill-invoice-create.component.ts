@@ -63,6 +63,11 @@ export class BillInvoiceCreateComponent implements OnInit {
 
   readonly isEditMode = signal<boolean>(false);
   readonly editingId = signal<string | null>(null);
+  readonly existingPaidAmount = signal<number>(0);
+  readonly existingDiscount = signal<number>(0);
+  readonly isCustomerLocked = computed(
+    () => this.isEditMode() && (this.existingPaidAmount() > 0 || this.existingDiscount() > 0),
+  );
   private preselectedCustomerId: string | null = null;
   readonly isLoading = signal<boolean>(false);
   readonly isSaving = signal<boolean>(false);
@@ -228,6 +233,8 @@ export class BillInvoiceCreateComponent implements OnInit {
           setTimeout(() => this.router.navigate(['/bill-invoices']), 1500);
           return;
         }
+        this.existingPaidAmount.set(bill.paidAmount || 0);
+        this.existingDiscount.set(bill.settlementDiscount || 0);
         this.selectedCustomerId.set(bill.customerId || '');
         this.billNumber.set(bill.billNumber || '');
         if (bill.date) {
@@ -267,6 +274,10 @@ export class BillInvoiceCreateComponent implements OnInit {
   // --- Customer Dropdown with Search Filter ---
   toggleCustomerDropdown(event?: MouseEvent): void {
     if (event) event.stopPropagation();
+    if (this.isCustomerLocked()) {
+      this.snackbar.error('Buyer cannot be changed once payments or discounts are recorded on a bill.');
+      return;
+    }
     const nextState = !this.isCustomerDropdownOpen();
     this.isCustomerDropdownOpen.set(nextState);
     if (nextState) {
@@ -299,6 +310,10 @@ export class BillInvoiceCreateComponent implements OnInit {
 
   clearCustomerSelection(event?: MouseEvent): void {
     if (event) event.stopPropagation();
+    if (this.isCustomerLocked()) {
+      this.snackbar.error('Buyer cannot be unlinked once payments or discounts are recorded on a bill.');
+      return;
+    }
     this.selectedCustomerId.set('');
   }
 
@@ -429,7 +444,7 @@ export class BillInvoiceCreateComponent implements OnInit {
         billNumber: this.billNumber().trim(),
         date: this.billDate,
         vehicleNumber: this.vehicleNumber.trim() || undefined,
-        customerId: this.selectedCustomerId() || undefined,
+        customerId: this.isCustomerLocked() ? undefined : (this.selectedCustomerId() || null),
         customerSnapshot,
         items: payloadItems,
         notes: this.notes.trim() || undefined,

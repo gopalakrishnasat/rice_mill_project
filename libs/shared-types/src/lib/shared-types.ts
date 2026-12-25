@@ -566,7 +566,7 @@ export interface UpdateBillInvoiceDto {
   billNumber?: string;
   date?: string | Date;
   vehicleNumber?: string;
-  customerId?: string;
+  customerId?: string | null;
   customerSnapshot?: IBillInvoiceCustomerSnapshot;
   items?: IBillInvoiceItem[];
   notes?: string;

@@ -320,6 +320,27 @@ export class BillInvoicesService {
       );
     }
 
+    const hasSettledPayments =
+      (bill.paidAmount || 0) > 0 ||
+      (bill.settlementDiscount || 0) > 0 ||
+      bill.paymentStatus !== PaymentStatus.UNPAID;
+
+    if (dto.customerId !== undefined) {
+      const requestedCustomerId = dto.customerId
+        ? dto.customerId.toString().trim() || undefined
+        : undefined;
+      if (requestedCustomerId !== oldCustomerId && hasSettledPayments) {
+        throw new BadRequestException(
+          'Cannot change or unlink the buyer on a bill invoice that already has recorded payments or settlement discounts. Buyer changes are only allowed on UNPAID bills.',
+        );
+      }
+      if (requestedCustomerId) {
+        bill.customerId = requestedCustomerId;
+      } else {
+        bill.set('customerId', undefined);
+      }
+    }
+
     if (dto.billNumber) {
       bill.billNumber = dto.billNumber.trim().toUpperCase();
     }
@@ -328,9 +349,6 @@ export class BillInvoicesService {
     }
     if (dto.vehicleNumber !== undefined) {
       bill.vehicleNumber = dto.vehicleNumber ? dto.vehicleNumber.trim().toUpperCase() : undefined;
-    }
-    if (dto.customerId !== undefined) {
-      bill.customerId = dto.customerId || undefined;
     }
     if (dto.customerSnapshot) {
       bill.customerSnapshot = dto.customerSnapshot;
@@ -419,11 +437,14 @@ export class BillInvoicesService {
       );
     }
 
-    await this.billInvoiceModel.findByIdAndDelete(id).exec();
-    if (bill.customerId && this.billCustomersService) {
+    const deleted = await this.billInvoiceModel.findByIdAndDelete(id).exec();
+    if (!deleted) {
+      throw new NotFoundException(`Bill invoice with ID ${id} not found.`);
+    }
+    if (deleted.customerId && this.billCustomersService) {
       await this.billCustomersService.updateBalance(
-        bill.customerId.toString(),
-        -(bill.totalAmount || 0),
+        deleted.customerId.toString(),
+        -(deleted.totalAmount || 0),
         0,
       );
     }

@@ -79,6 +79,7 @@
               class="customer-select-trigger"
               [class.has-selection]="!!selectedCustomerObj()"
               [class.is-open]="isCustomerDropdownOpen()"
+              [class.is-locked]="isCustomerLocked()"
               (click)="toggleCustomerDropdown($event)"
               id="customer-search-trigger"
             >
@@ -104,13 +105,14 @@
                 <button
                   type="button"
                   class="btn-clear-selection"
-                  *ngIf="selectedCustomerObj()"
+                  *ngIf="selectedCustomerObj() && !isCustomerLocked()"
                   (click)="clearCustomerSelection($event)"
                   title="Clear selected customer"
                 >
                   ✕
                 </button>
-                <span class="trigger-arrow" [class.rotated]="isCustomerDropdownOpen()">▾</span>
+                <span class="trigger-arrow" *ngIf="!isCustomerLocked()" [class.rotated]="isCustomerDropdownOpen()">▾</span>
+                <span *ngIf="isCustomerLocked()" title="Buyer locked because payments/discounts exist">🔒</span>
               </div>
             </div>
 
@@ -172,6 +174,10 @@
                 </div>
               </div>
             </div>
+
+            <small *ngIf="isCustomerLocked()" id="buyer-locked-hint" style="display:block; margin-top:6px; color:#b45309; font-weight:500;">
+              🔒 Buyer cannot be changed or unlinked because payments/discounts are already recorded on this bill (only UNPAID bills allow buyer changes).
+            </small>
           </div>
         </div>
 
